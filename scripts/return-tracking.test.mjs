@@ -71,8 +71,8 @@ test('malformed offline records and transition options return errors, not except
 test('deadline buckets use UTC calendar days and never expose identities',()=>{
  const records=Object.freeze([
   Object.freeze({status:'departed',expectedReturn:'2026-12-30',name:'PRIVATE'}),
-  Object.freeze({status:'return_due',expectedReturn:'2026-12-31'}),
-  Object.freeze({status:'follow_up',expectedReturn:'2027-01-01'}),
+  Object.freeze({status:'departed',expectedReturn:'2026-12-31'}),
+  Object.freeze({status:'departed',expectedReturn:'2027-01-01'}),
   Object.freeze({status:'departed',expectedReturn:'2027-01-07'}),
   Object.freeze({status:'departed',expectedReturn:'2027-01-08'}),
   Object.freeze({status:'planned',expectedReturn:'2026-12-20'}),
@@ -122,8 +122,8 @@ test('overdue escalation refuses malformed batches without partial counts',()=>{
 test('return deadline and escalation buckets stay consistent across leap day and year boundary',()=>{
  const leap=[
   {status:'departed',expectedReturn:'2028-02-28'},
-  {status:'return_due',expectedReturn:'2028-02-29'},
-  {status:'follow_up',expectedReturn:'2028-03-01'},
+  {status:'departed',expectedReturn:'2028-02-29'},
+  {status:'departed',expectedReturn:'2028-03-01'},
   {status:'departed',expectedReturn:'2028-03-08'},
   {status:'planned',expectedReturn:'2028-02-01'},
   {status:'returned',expectedReturn:'2028-02-01',actualReturn:'2028-02-29'}
@@ -204,4 +204,22 @@ test('optional departure chronology is enforced across all return summaries and 
  assert.deepEqual(validateReturnTransition('departed','returned',{...base,today,actualReturn:'2026-12-09'}),{ok:false,reason:'actual_before_departure'});
  assert.deepEqual(validateReturnTransition('planned','departed',{today,departureDate:'2026-12-22',expectedReturn:'2026-12-25'}),{ok:false,reason:'future_departure'});
  assert.equal(validateReturnTransition('departed','returned',{...base,today}).ok,true);
+});
+
+test('overdue states require a past deadline and all overdue records need review',()=>{
+ const today='2026-12-21';
+ for(const status of ['return_due','follow_up']){
+  for(const expectedReturn of [today,'2026-12-22']){
+   const record={status,expectedReturn};
+   assert.deepEqual(evaluateReturnStatus(record,today),{ok:false,reason:'not_overdue'});
+   for(const summarize of [summarizeReturnQueue,summarizeReturnDeadlines,summarizeOverdueEscalations,summarizeReturnOperations])
+    assert.deepEqual(summarize([record],today),{ok:false,reason:'invalid_record'});
+   assert.deepEqual(validateReturnTransition(status==='return_due'?'departed':'return_due',status,{today,expectedReturn}),{ok:false,reason:'not_overdue'});
+  }
+ }
+ const records=['departed','return_due','follow_up'].map(status=>Object.freeze({status,expectedReturn:'2026-12-20'}));
+ const result=summarizeReturnOperations(records,today);
+ assert.equal(result.queue.needsReview,3);
+ assert.equal(result.queue.overdue,3);
+ assert.deepEqual(validateReturnTransition('return_due','follow_up',{today,expectedReturn:'2026-12-20'}),{ok:true});
 });
