@@ -8,9 +8,19 @@ export function validIsoDate(value){
  const date=new Date(Date.UTC(y,m-1,d));
  return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d;
 }
+
+// Optional departure date preserves compatibility with historical preview records.
+function departureError(departureDate,expectedReturn,actualReturn,today,status){
+ if(departureDate===undefined)return null;
+ if(!validIsoDate(departureDate))return 'invalid_departure_date';
+ if(expectedReturn<departureDate)return 'return_before_departure';
+ if(actualReturn!==null&&actualReturn<departureDate)return 'actual_before_departure';
+ if(status!=='planned'&&departureDate>today)return 'future_departure';
+ return null;
+}
 export function evaluateReturnStatus(record,today){
  if(!record||typeof record!=='object'||Array.isArray(record))return {ok:false,reason:'invalid_record'};
- const {status,expectedReturn,actualReturn=null}=record;
+ const {status,expectedReturn,actualReturn=null,departureDate}=record;
  if(!RETURN_STATES.includes(status))return {ok:false,reason:'invalid_status'};
  if(!validIsoDate(expectedReturn)||!validIsoDate(today))return {ok:false,reason:'invalid_date'};
  if(actualReturn!==null&&!validIsoDate(actualReturn))return {ok:false,reason:'invalid_actual_return'};
@@ -18,17 +28,21 @@ export function evaluateReturnStatus(record,today){
  // A completed return cannot be evidenced by a date later than the review date.
  if(status==='returned'&&actualReturn>today)return {ok:false,reason:'future_actual_return'};
  if(status!=='returned'&&actualReturn!==null)return {ok:false,reason:'unexpected_actual_return'};
+ const chronology=departureError(departureDate,expectedReturn,actualReturn,today,status);
+ if(chronology)return {ok:false,reason:chronology};
  const overdue=status!=='returned'&&status!=='planned'&&today>expectedReturn;
  return {ok:true,status,overdue,suggestedStatus:overdue&&status==='departed'?'return_due':status};
 }
 export function validateReturnTransition(from,to,options={}){
  if(!options||typeof options!=='object'||Array.isArray(options))return {ok:false,reason:'invalid_input'};
- const {expectedReturn,actualReturn=null,today}=options;
+ const {expectedReturn,actualReturn=null,today,departureDate}=options;
  if(!RETURN_STATES.includes(from)||!RETURN_STATES.includes(to))return {ok:false,reason:'invalid_status'};
  if(!NEXT[from].includes(to))return {ok:false,reason:'invalid_transition'};
  if(!validIsoDate(today)||!validIsoDate(expectedReturn))return {ok:false,reason:'invalid_date'};
  if(to==='returned'&&(!validIsoDate(actualReturn)||actualReturn>today))return {ok:false,reason:'invalid_actual_return'};
  if(to!=='returned'&&actualReturn!==null)return {ok:false,reason:'unexpected_actual_return'};
+ const chronology=departureError(departureDate,expectedReturn,actualReturn,today,to);
+ if(chronology)return {ok:false,reason:chronology};
  if(to==='return_due'&&today<=expectedReturn)return {ok:false,reason:'not_overdue'};
  return {ok:true};
 }
@@ -45,7 +59,7 @@ export function summarizeReturnQueue(records,today){
  for(const record of records){
   if(!record||typeof record!=='object'||Array.isArray(record))return {ok:false,reason:'invalid_record'};
   const result=evaluateReturnStatus({
-   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null
+   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null,departureDate:record.departureDate
   },today);
   if(!result.ok)return {ok:false,reason:'invalid_record'};
   counts[result.status]++;
@@ -67,7 +81,7 @@ export function summarizeReturnDeadlines(records,today){
  for(const record of records){
   if(!record||typeof record!=='object'||Array.isArray(record))return {ok:false,reason:'invalid_record'};
   const result=evaluateReturnStatus({
-   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null
+   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null,departureDate:record.departureDate
   },today);
   if(!result.ok)return {ok:false,reason:'invalid_record'};
   if(result.status==='returned'||result.status==='planned')continue;
@@ -92,7 +106,7 @@ export function summarizeOverdueEscalations(records,today){
  for(const record of records){
   if(!record||typeof record!=='object'||Array.isArray(record))return {ok:false,reason:'invalid_record'};
   const result=evaluateReturnStatus({
-   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null
+   status:record.status,expectedReturn:record.expectedReturn,actualReturn:record.actualReturn??null,departureDate:record.departureDate
   },today);
   if(!result.ok)return {ok:false,reason:'invalid_record'};
   if(!result.overdue)continue;
