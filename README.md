@@ -102,3 +102,7 @@ The Travel control center (`docs/dashboard.html`) now shows a separate bilingual
 ## Non-destructive Soft migration
 
 The bilingual project board offers **Merge backup without replacing** as a separate action. It validates the entire local and imported registers, skips identical records, rejects conflicting IDs or case-insensitive references, checks the combined backup limits, and asks before adding records. A changed register cancels the merge. No existing project is replaced or deleted by the merge action. It is local-only and intended to support migration to a separate hosting origin; no production hosting, backend, or data transfer has been enabled. Run `node --test scripts/soft-projects.test.mjs` to check the model and UI regression cases.
+
+## Return chronology validation
+
+Offline return rules accept an optional `departureDate` for backward compatibility. When provided, it must be a valid ISO date, expected and actual return cannot precede it, and a non-planned trip cannot depart after the review date. All summaries reject inconsistent records atomically. This is not live tracking; no personal data or database changes are involved. Test with `node --test scripts/return-tracking.test.mjs`.
