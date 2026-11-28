@@ -106,3 +106,7 @@ The bilingual project board offers **Merge backup without replacing** as a separ
 ## Return chronology validation
 
 Offline return rules accept an optional `departureDate` for backward compatibility. When provided, it must be a valid ISO date, expected and actual return cannot precede it, and a non-planned trip cannot depart after the review date. All summaries reject inconsistent records atomically. This is not live tracking; no personal data or database changes are involved. Test with `node --test scripts/return-tracking.test.mjs`.
+
+## Overdue state consistency
+
+Offline `return_due` and `follow_up` records require a deadline strictly before the review date. The same rule applies to transitions into these states. All overdue active records count toward operator review; invalid batches fail atomically. No automatic state changes or alerts are performed. Historical preview records with premature overdue states must be corrected before summarizing.
