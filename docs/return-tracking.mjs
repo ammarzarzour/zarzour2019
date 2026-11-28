@@ -30,6 +30,7 @@ export function evaluateReturnStatus(record,today){
  if(status!=='returned'&&actualReturn!==null)return {ok:false,reason:'unexpected_actual_return'};
  const chronology=departureError(departureDate,expectedReturn,actualReturn,today,status);
  if(chronology)return {ok:false,reason:chronology};
+ if(['return_due','follow_up'].includes(status)&&today<=expectedReturn)return {ok:false,reason:'not_overdue'};
  const overdue=status!=='returned'&&status!=='planned'&&today>expectedReturn;
  return {ok:true,status,overdue,suggestedStatus:overdue&&status==='departed'?'return_due':status};
 }
@@ -43,7 +44,7 @@ export function validateReturnTransition(from,to,options={}){
  if(to!=='returned'&&actualReturn!==null)return {ok:false,reason:'unexpected_actual_return'};
  const chronology=departureError(departureDate,expectedReturn,actualReturn,today,to);
  if(chronology)return {ok:false,reason:chronology};
- if(to==='return_due'&&today<=expectedReturn)return {ok:false,reason:'not_overdue'};
+ if(['return_due','follow_up'].includes(to)&&today<=expectedReturn)return {ok:false,reason:'not_overdue'};
  return {ok:true};
 }
 
@@ -64,7 +65,7 @@ export function summarizeReturnQueue(records,today){
   if(!result.ok)return {ok:false,reason:'invalid_record'};
   counts[result.status]++;
   if(result.overdue)overdue++;
-  if(result.suggestedStatus==='return_due'||result.status==='follow_up')needsReview++;
+  if(result.overdue)needsReview++;
  }
  return {ok:true,total:records.length,counts,overdue,needsReview};
 }
