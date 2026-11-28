@@ -184,3 +184,24 @@ test('operational snapshots carry their explicit review date, not system time',(
  assert.equal(JSON.stringify(first).includes('name'),false);
  assert.deepEqual(summarizeReturnOperations(records,'2026-02-30'),{ok:false,reason:'invalid_input'});
 });
+
+test('optional departure chronology is enforced across all return summaries and transitions',()=>{
+ const today='2026-12-21',base={status:'returned',departureDate:'2026-12-10',expectedReturn:'2026-12-20',actualReturn:'2026-12-19'};
+ assert.equal(evaluateReturnStatus(base,today).ok,true);
+ assert.equal(evaluateReturnStatus({...base,actualReturn:'2026-12-10'},today).ok,true);
+ for(const [record,reason] of [
+  [{...base,departureDate:null},'invalid_departure_date'],
+  [{...base,departureDate:'2026-02-30'},'invalid_departure_date'],
+  [{...base,departureDate:'2026-12-21'},'return_before_departure'],
+  [{...base,actualReturn:'2026-12-09'},'actual_before_departure'],
+  [{status:'departed',departureDate:'2026-12-22',expectedReturn:'2026-12-25'},'future_departure']
+ ]){
+  assert.deepEqual(evaluateReturnStatus(record,today),{ok:false,reason});
+  for(const summarize of [summarizeReturnQueue,summarizeReturnDeadlines,summarizeOverdueEscalations,summarizeReturnOperations])
+   assert.deepEqual(summarize([base,record],today),{ok:false,reason:'invalid_record'});
+ }
+ assert.equal(evaluateReturnStatus({status:'planned',departureDate:'2026-12-22',expectedReturn:'2026-12-25'},today).ok,true);
+ assert.deepEqual(validateReturnTransition('departed','returned',{...base,today,actualReturn:'2026-12-09'}),{ok:false,reason:'actual_before_departure'});
+ assert.deepEqual(validateReturnTransition('planned','departed',{today,departureDate:'2026-12-22',expectedReturn:'2026-12-25'}),{ok:false,reason:'future_departure'});
+ assert.equal(validateReturnTransition('departed','returned',{...base,today}).ok,true);
+});
