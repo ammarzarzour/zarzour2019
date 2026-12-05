@@ -1,0 +1,20 @@
+name: Soft independent HTTP smoke
+on:
+  pull_request:
+  push:
+    branches: [master, soft-independent-http-smoke]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify standalone package and isolated HTTP origin
+        run: node --test scripts/build-soft-standalone.test.mjs scripts/soft-independent-http.test.mjs
