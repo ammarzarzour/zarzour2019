@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/**'
+      - 'tests/return-operations-regression.test.mjs'
       - 'supabase/migrations/**'
       - '.github/workflows/static-check.yml'
       - '.github/workflows/zarzour-pages.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/**'
+      - 'tests/return-operations-regression.test.mjs'
       - 'supabase/migrations/**'
       - '.github/workflows/static-check.yml'
       - '.github/workflows/zarzour-pages.yml'
@@ -42,6 +44,9 @@ jobs:
         # Validate traveler-return evidence and queue consistency without personal data.
         if: ${{ !cancelled() }}
         run: node --test scripts/return-tracking.test.mjs
+      - name: Test return operations regression boundaries
+        if: ${{ !cancelled() }}
+        run: node --test tests/return-operations-regression.test.mjs
       - name: Test operations dashboard model
         # Run remaining checks after a test fails; retain the job's failure status.
         if: ${{ !cancelled() }}
