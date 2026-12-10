@@ -1,4 +1,5 @@
 import { summarizeReturnOperations } from "./return-tracking.mjs";
+import { campaignReturnSummary } from "./campaign-return-model.mjs";
 import { calculateMetrics, safePrograms } from "./operations-model.mjs";
 import { bookingMetrics, bookingReadiness, safeBookings } from "./bookings-model.mjs";
 import { visaMetrics, safeVisaCases } from "./visas-model.mjs";
@@ -52,6 +53,25 @@ const returnDemoRecords = Object.freeze([
   {status:"planned",expectedReturn:"2027-01-10"},
   {status:"returned",expectedReturn:"2026-12-24",actualReturn:"2026-12-24"}
 ].map(Object.freeze));
+const campaignDemo = {
+  campaigns: [{id:"demo-c",reference:"DEMO-C",service:"umrah",channel:"offline",status:"completed",startDate:"2026-11-01",endDate:"2026-11-30",inquiries:2,qualified:2,notes:""}],
+  bookings: [
+    {id:"demo-b1",reference:"DEMO-B1",service:"umrah",status:"in_service",travelers:3,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-b2",reference:"DEMO-B2",service:"umrah",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"}
+  ],
+  links: [{campaignId:"demo-c",bookingId:"demo-b1"},{campaignId:"demo-c",bookingId:"demo-b2"}],
+  returns: [{bookingId:"demo-b1",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"}]
+};
+function renderCampaignReturnDemo(date,ar){
+  const output = document.getElementById("campaign-return-demo");
+  output.textContent = "";
+  const result = campaignReturnSummary(campaignDemo,date);
+  if(!result.ok) return;
+  const [row] = result.rows;
+  output.textContent = ar
+    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked}.`
+    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked}.`;
+}
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
   const metrics = document.getElementById("return-demo-metrics");
@@ -60,12 +80,13 @@ function renderReturnDemo(){
   metrics.replaceChildren();
   error.textContent = "";
   const ar = lang === "ar";
+  renderCampaignReturnDemo(date,ar);
   if(!result.ok){
     error.textContent = ar ? "تعذر إعداد الملخص لهذا التاريخ؛ اختر تاريخاً صالحاً لا يسبق العودة المسجلة في المثال." : "Cannot summarize this date. Choose a valid date no earlier than the recorded sample return.";
     return;
   }
   const rows = [
-    [ar?"المتأخرون":"Overdue",result.deadlines.overdue],
+    [ar?"سجلات عودة متأخرة":"Overdue return records",result.deadlines.overdue],
     [ar?"العودة اليوم":"Due today",result.deadlines.dueToday],
     [ar?"خلال 7 أيام":"Next 7 days",result.deadlines.dueNextSevenDays],
     [ar?"تأخير 1–7 أيام":"1–7 days late",result.escalations.oneToSevenDays],
