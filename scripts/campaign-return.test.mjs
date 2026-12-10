@@ -10,3 +10,11 @@ test('completed return requires valid evidence',()=>{const f=fixture();f.returns
 
 test('malformed input fails closed',()=>{for(const input of [null,[],42,'invalid',undefined])assert.deepEqual(campaignReturnSummary(input,today),{ok:false,reason:'invalid_input'})});
 test('pilgrimage campaign rejects unrelated booking services',()=>{const f=fixture();f.bookings[0].service='hajj';assert.deepEqual(campaignReturnSummary(f,today),{ok:false,reason:'service_mismatch'})});
+
+for (const key of ['bookings', 'campaigns']) {
+  test(`rejects duplicate IDs in the ${key} register`, () => {
+    const f = fixture();
+    f[key].push({ ...f[key][0] });
+    assert.deepEqual(campaignReturnSummary(f, today), { ok: false, reason: 'invalid_register' });
+  });
+}
