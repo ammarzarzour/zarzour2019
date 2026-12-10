@@ -18,3 +18,5 @@ for (const key of ['bookings', 'campaigns']) {
     assert.deepEqual(campaignReturnSummary(f, today), { ok: false, reason: 'invalid_register' });
   });
 }
+
+test('unconfirmed bookings cannot report actual travel',()=>{for(const status of ['inquiry','hold']){const f=fixture();f.bookings[0].status=status;assert.deepEqual(campaignReturnSummary(f,today),{ok:false,reason:'booking_not_confirmed'});f.returns[0].status='planned';assert.equal(campaignReturnSummary(f,today).ok,true)}});
