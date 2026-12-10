@@ -3,8 +3,10 @@ import { safeCampaigns } from './campaigns-model.mjs';
 import { summarizeReturnOperations, validIsoDate } from './return-tracking.mjs';
 
 // Offline synthetic preview: one booking belongs to at most one campaign and has at most one return record.
-export function campaignReturnSummary({campaigns, bookings, links, returns} = {}, today) {
+export function campaignReturnSummary(input, today) {
   const fail = reason => ({ok:false, reason});
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('invalid_input');
+  const {campaigns, bookings, links, returns} = input;
   if (![campaigns, bookings, links, returns].every(Array.isArray) || !validIsoDate(today)) return fail('invalid_input');
   const cs = safeCampaigns(campaigns), bs = safeBookings(bookings);
   if (cs.length !== campaigns.length || bs.length !== bookings.length) return fail('invalid_register');
@@ -13,6 +15,9 @@ export function campaignReturnSummary({campaigns, bookings, links, returns} = {}
   for (const link of links) {
     if (!link || !cm.has(link.campaignId) || !bm.has(link.bookingId) || linked.has(link.bookingId)) return fail('invalid_link');
     if (cm.get(link.campaignId).status === 'cancelled' || bm.get(link.bookingId).status === 'cancelled') return fail('cancelled_link');
+    const campaign = cm.get(link.campaignId), booking = bm.get(link.bookingId);
+    // Pilgrimage campaigns cannot silently include unrelated services.
+    if (['hajj','umrah'].includes(campaign.service) && campaign.service !== booking.service) return fail('service_mismatch');
     linked.set(link.bookingId,link.campaignId);
   }
   for (const record of returns) {
