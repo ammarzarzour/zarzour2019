@@ -7,3 +7,6 @@ test('reconciles campaign counts without mutation',()=>{const f=fixture(),before
 test('rejects orphan and duplicate links',()=>{for(const link of [{campaignId:'missing',bookingId:'b1'},{campaignId:'c1',bookingId:'b1'}]){const f=fixture();f.links.push(link);assert.equal(campaignReturnSummary(f,today).ok,false)}});
 test('rejects duplicate return and mismatched dates',()=>{const f=fixture();f.returns.push({...f.returns[0]});assert.equal(campaignReturnSummary(f,today).ok,false);f.returns.pop();f.returns[0].expectedReturn='2026-12-21';assert.equal(campaignReturnSummary(f,today).ok,false)});
 test('completed return requires valid evidence',()=>{const f=fixture();f.returns[0].status='returned';assert.equal(campaignReturnSummary(f,today).ok,false);f.returns[0].actualReturn='2026-12-20';assert.equal(campaignReturnSummary(f,today).rows[0].returned,1)});
+
+test('malformed input fails closed',()=>{for(const input of [null,[],42,'invalid',undefined])assert.deepEqual(campaignReturnSummary(input,today),{ok:false,reason:'invalid_input'})});
+test('pilgrimage campaign rejects unrelated booking services',()=>{const f=fixture();f.bookings[0].service='hajj';assert.deepEqual(campaignReturnSummary(f,today),{ok:false,reason:'service_mismatch'})});
