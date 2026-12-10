@@ -24,6 +24,8 @@ export function campaignReturnSummary(input, today) {
     if (!record || !linked.has(record.bookingId) || tracked.has(record.bookingId)) return fail('invalid_return_link');
     const booking = bm.get(record.bookingId);
     if (record.departureDate !== booking.startDate || record.expectedReturn !== booking.endDate) return fail('date_mismatch');
+    // A booking not yet confirmed cannot provide evidence of actual travel.
+    if (['inquiry','hold'].includes(booking.status) && record.status !== 'planned') return fail('booking_not_confirmed');
     tracked.set(record.bookingId,record);
   }
   const rows = [];
