@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { campaignReturnSummary } from '../docs/campaign-return-model.mjs';
 const today='2026-12-31';
 const fixture=()=>({campaigns:[{id:'c1',reference:'DEMO-C',service:'umrah',channel:'offline',status:'completed',startDate:'2026-11-01',endDate:'2026-11-30',inquiries:2,qualified:2,notes:''}],bookings:[{id:'b1',reference:'DEMO-B1',service:'umrah',status:'in_service',travelers:3,startDate:'2026-12-01',endDate:'2026-12-20'},{id:'b2',reference:'DEMO-B2',service:'umrah',status:'confirmed',travelers:2,startDate:'2026-12-01',endDate:'2026-12-20'}],links:[{campaignId:'c1',bookingId:'b1'},{campaignId:'c1',bookingId:'b2'}],returns:[{bookingId:'b1',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'}]});
-test('reconciles campaign counts without mutation',()=>{const f=fixture(),before=JSON.stringify(f);assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:2,travelers:5,untracked:1,overdue:1,returned:0}]});assert.equal(JSON.stringify(f),before)});
+test('reconciles campaign counts without mutation',()=>{const f=fixture(),before=JSON.stringify(f);assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:2,travelers:5,untracked:1,overdue:1,returned:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:1,overThirtyDays:0}]});assert.equal(JSON.stringify(f),before)});
 test('rejects orphan and duplicate links',()=>{for(const link of [{campaignId:'missing',bookingId:'b1'},{campaignId:'c1',bookingId:'b1'}]){const f=fixture();f.links.push(link);assert.equal(campaignReturnSummary(f,today).ok,false)}});
 test('rejects duplicate return and mismatched dates',()=>{const f=fixture();f.returns.push({...f.returns[0]});assert.equal(campaignReturnSummary(f,today).ok,false);f.returns.pop();f.returns[0].expectedReturn='2026-12-21';assert.equal(campaignReturnSummary(f,today).ok,false)});
 test('completed return requires valid evidence',()=>{const f=fixture();f.returns[0].status='returned';assert.equal(campaignReturnSummary(f,today).ok,false);f.returns[0].actualReturn='2026-12-20';assert.equal(campaignReturnSummary(f,today).rows[0].returned,1)});
@@ -20,3 +20,15 @@ for (const key of ['bookings', 'campaigns']) {
 }
 
 test('unconfirmed bookings cannot report actual travel',()=>{for(const status of ['inquiry','hold']){const f=fixture();f.bookings[0].status=status;assert.deepEqual(campaignReturnSummary(f,today),{ok:false,reason:'booking_not_confirmed'});f.returns[0].status='planned';assert.equal(campaignReturnSummary(f,today).ok,true)}});
+
+test('campaign deadline buckets respect UTC boundaries and exclude planned and returned trips',()=>{
+ const f=fixture(); f.bookings=[]; f.links=[]; f.returns=[];
+ const cases=[['2026-11-30','departed'],['2026-12-01','departed'],['2026-12-23','departed'],['2026-12-24','departed'],['2026-12-30','departed'],['2026-12-31','departed'],['2027-01-07','departed'],['2027-01-08','departed'],['2026-12-31','planned'],['2026-12-31','returned']];
+ for(const [i,[endDate,status]] of cases.entries()){
+  const id='synthetic-'+i;
+  f.bookings.push({id,reference:'DEMO-'+i,service:'umrah',status:'confirmed',travelers:1,startDate:'2026-11-01',endDate});
+  f.links.push({campaignId:'c1',bookingId:id});
+  f.returns.push({bookingId:id,status,departureDate:'2026-11-01',expectedReturn:endDate,...(status==='returned'?{actualReturn:endDate}:{})});
+ }
+ assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:10,travelers:10,untracked:0,overdue:5,returned:1,dueToday:1,dueNextSevenDays:1,later:1,oneToSevenDays:2,eightToThirtyDays:2,overThirtyDays:1}]});
+});
