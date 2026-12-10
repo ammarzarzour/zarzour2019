@@ -102,3 +102,20 @@ test("dashboard updates for related storage and language changes only",()=>{
  saved="invalid";handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
  localStorage.getItem=()=>{throw Error("blocked")};handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
 });
+
+import {campaignReturnSummary} from "../docs/campaign-return-model.mjs";
+test("return demo separates booking and booked-traveler counts in both languages",()=>{
+ const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
+ const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
+ assert.ok(start>=0&&end>start);
+ const output={textContent:""},context=vm.createContext({campaignReturnSummary,document:{getElementById:id=>{assert.equal(id,"campaign-return-demo");return output}}});
+ vm.runInContext(source.slice(start,end),context);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-31",true)',context);
+ assert.match(output.textContent,/الحجوزات المتأخرة 1.*المسافرون المسجّلون في تلك الحجوزات 3.*حجوزات بلا سجل عودة 1/);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-31",false)',context);
+ assert.match(output.textContent,/Overdue bookings 1.*Travelers booked on overdue bookings 3.*Bookings without a return record 1/);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-20",false)',context);
+ assert.match(output.textContent,/Overdue bookings 0.*Travelers booked on overdue bookings 0/);
+ vm.runInContext('renderCampaignReturnDemo("",false)',context);
+ assert.equal(output.textContent,"");
+});
