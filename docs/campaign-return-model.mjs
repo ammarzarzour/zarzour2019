@@ -1,0 +1,33 @@
+import { safeBookings } from './bookings-model.mjs';
+import { safeCampaigns } from './campaigns-model.mjs';
+import { summarizeReturnOperations, validIsoDate } from './return-tracking.mjs';
+
+// Offline synthetic preview: one booking belongs to at most one campaign and has at most one return record.
+export function campaignReturnSummary({campaigns, bookings, links, returns} = {}, today) {
+  const fail = reason => ({ok:false, reason});
+  if (![campaigns, bookings, links, returns].every(Array.isArray) || !validIsoDate(today)) return fail('invalid_input');
+  const cs = safeCampaigns(campaigns), bs = safeBookings(bookings);
+  if (cs.length !== campaigns.length || bs.length !== bookings.length) return fail('invalid_register');
+  const cm = new Map(cs.map(c => [c.id,c])), bm = new Map(bs.map(b => [b.id,b]));
+  const linked = new Map(), tracked = new Map();
+  for (const link of links) {
+    if (!link || !cm.has(link.campaignId) || !bm.has(link.bookingId) || linked.has(link.bookingId)) return fail('invalid_link');
+    if (cm.get(link.campaignId).status === 'cancelled' || bm.get(link.bookingId).status === 'cancelled') return fail('cancelled_link');
+    linked.set(link.bookingId,link.campaignId);
+  }
+  for (const record of returns) {
+    if (!record || !linked.has(record.bookingId) || tracked.has(record.bookingId)) return fail('invalid_return_link');
+    const booking = bm.get(record.bookingId);
+    if (record.departureDate !== booking.startDate || record.expectedReturn !== booking.endDate) return fail('date_mismatch');
+    tracked.set(record.bookingId,record);
+  }
+  const rows = [];
+  for (const campaign of cs) {
+    const ids = [...linked].filter(([,id]) => id === campaign.id).map(([id]) => id);
+    const records = ids.filter(id => tracked.has(id)).map(id => tracked.get(id));
+    const summary = summarizeReturnOperations(records,today);
+    if (!summary.ok) return fail('invalid_return');
+    rows.push({campaignId:campaign.id, bookings:ids.length, travelers:ids.reduce((n,id)=>n+bm.get(id).travelers,0), untracked:ids.length-records.length, overdue:summary.queue.overdue, returned:summary.queue.counts.returned});
+  }
+  return {ok:true, rows};
+}
