@@ -68,9 +68,10 @@ function renderCampaignReturnDemo(date,ar){
   const result = campaignReturnSummary(campaignDemo,date);
   if(!result.ok) return;
   const [row] = result.rows;
+  const {oneToSevenDays,eightToThirtyDays,overThirtyDays} = row.overdueBookedTravelers;
   output.textContent = ar
-    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked} | المسافرون المسجّلون في حجوزات بلا سجل عودة ${row.untrackedTravelers}.`
-    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked} | Travelers booked without a return record ${row.untrackedTravelers}.`;
+    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked} | المسافرون المسجّلون في حجوزات بلا سجل عودة ${row.untrackedTravelers}. المسافرون المسجّلون حسب مدة تأخر حجوزاتهم: ١–٧ أيام: ${oneToSevenDays}؛ ٨–٣٠ يوماً: ${eightToThirtyDays}؛ أكثر من ٣٠ يوماً: ${overThirtyDays}.`
+    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked} | Travelers booked without a return record ${row.untrackedTravelers}. Booked travelers by days overdue: 1–7 days: ${oneToSevenDays}; 8–30 days: ${eightToThirtyDays}; over 30 days: ${overThirtyDays}.`;
 }
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
