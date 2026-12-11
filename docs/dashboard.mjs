@@ -69,8 +69,8 @@ function renderCampaignReturnDemo(date,ar){
   if(!result.ok) return;
   const [row] = result.rows;
   output.textContent = ar
-    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked}.`
-    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked}.`;
+    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked} | المسافرون المسجّلون في حجوزات بلا سجل عودة ${row.untrackedTravelers}.`
+    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked} | Travelers booked without a return record ${row.untrackedTravelers}.`;
 }
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
