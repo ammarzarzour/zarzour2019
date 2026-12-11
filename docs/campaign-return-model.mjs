@@ -20,17 +20,18 @@ export function campaignReturnSummary(input, today) {
     if (['hajj','umrah'].includes(campaign.service) && campaign.service !== booking.service) return fail('service_mismatch');
     linked.set(link.bookingId,link.campaignId);
   }
+  const activeStatuses = ['confirmed','in_service'];
   for (const record of returns) {
-    if (!record || !linked.has(record.bookingId) || tracked.has(record.bookingId)) return fail('invalid_return_link');
+    if (!record || !bm.has(record.bookingId) || tracked.has(record.bookingId)) return fail('invalid_return_link');
     const booking = bm.get(record.bookingId);
+    if (booking.status === 'cancelled') return fail('invalid_return_link');
+    if (!linked.has(booking.id) && !activeStatuses.includes(booking.status) && booking.status !== 'completed') return fail('booking_not_confirmed');
     if (record.departureDate !== booking.startDate || record.expectedReturn !== booking.endDate) return fail('date_mismatch');
     // A booking not yet confirmed cannot provide evidence of actual travel.
     if (['inquiry','hold'].includes(booking.status) && record.status !== 'planned') return fail('booking_not_confirmed');
     tracked.set(record.bookingId,record);
   }
-  const rows = [];
-  for (const campaign of cs) {
-    const ids = [...linked].filter(([,id]) => id === campaign.id).map(([id]) => id);
+  function summarize(ids) {
     const records = ids.filter(id => tracked.has(id)).map(id => tracked.get(id));
     const summary = summarizeReturnOperations(records,today);
     if (!summary.ok) return fail('invalid_return');
@@ -46,7 +47,30 @@ export function campaignReturnSummary(input, today) {
       for (const key of Object.keys(bookedTravelers)) bookedTravelers[key] += bucket[key] * travelers;
       for (const key of Object.keys(overdueBookedTravelers)) overdueBookedTravelers[key] += severity[key] * travelers;
     }
-    rows.push({bookedTravelers,overdueBookedTravelers,campaignId:campaign.id, bookings:ids.length, travelers:ids.reduce((n,id)=>n+bm.get(id).travelers,0), untracked:ids.length-records.length, untrackedTravelers:ids.reduce((n,id)=>n+(tracked.has(id)?0:bm.get(id).travelers),0), overdue:summary.queue.overdue, returned:summary.queue.counts.returned, dueToday:summary.deadlines.dueToday, dueNextSevenDays:summary.deadlines.dueNextSevenDays, later:summary.deadlines.later, oneToSevenDays:summary.escalations.oneToSevenDays, eightToThirtyDays:summary.escalations.eightToThirtyDays, overThirtyDays:summary.escalations.overThirtyDays});
+    return {bookedTravelers,overdueBookedTravelers, bookings:ids.length, travelers:ids.reduce((n,id)=>n+bm.get(id).travelers,0), untracked:ids.length-records.length, untrackedTravelers:ids.reduce((n,id)=>n+(tracked.has(id)?0:bm.get(id).travelers),0), overdue:summary.queue.overdue, returned:summary.queue.counts.returned, dueToday:summary.deadlines.dueToday, dueNextSevenDays:summary.deadlines.dueNextSevenDays, later:summary.deadlines.later, oneToSevenDays:summary.escalations.oneToSevenDays, eightToThirtyDays:summary.escalations.eightToThirtyDays, overThirtyDays:summary.escalations.overThirtyDays};
   }
-  return {ok:true, rows};
+  const rows = [];
+  for (const campaign of cs) {
+    const ids = [...linked].filter(([,id]) => id === campaign.id).map(([id]) => id);
+    const row = summarize(ids);
+    if (row.ok === false) return row;
+    rows.push({campaignId:campaign.id, ...row});
+  }
+  const standaloneBookings = bs.filter(booking => !linked.has(booking.id));
+  const active = standaloneBookings.filter(booking => activeStatuses.includes(booking.status));
+  const untracked = active.filter(booking => !tracked.has(booking.id));
+  const history = standaloneBookings.filter(booking => booking.status === 'completed' && tracked.has(booking.id));
+  // No return record is inferred from a booking's end date.
+  const standaloneReturns = summarize([...active,...history].map(booking => booking.id));
+  if (standaloneReturns.ok === false) return standaloneReturns;
+  const countTravelers = bookings => bookings.reduce((n,booking) => n + booking.travelers,0);
+  return {ok:true, rows, standalone:{
+    activeBookings:active.length,
+    activeTravelers:countTravelers(active),
+    activeWithoutReturn:untracked.length,
+    activeTravelersWithoutReturn:countTravelers(untracked),
+    overdue:standaloneReturns.overdue,
+    overdueBookedTravelers:standaloneReturns.bookedTravelers.overdue,
+    returned:standaloneReturns.returned
+  }};
 }

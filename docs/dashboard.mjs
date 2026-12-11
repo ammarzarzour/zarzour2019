@@ -57,10 +57,14 @@ const campaignDemo = {
   campaigns: [{id:"demo-c",reference:"DEMO-C",service:"umrah",channel:"offline",status:"completed",startDate:"2026-11-01",endDate:"2026-11-30",inquiries:2,qualified:2,notes:""}],
   bookings: [
     {id:"demo-b1",reference:"DEMO-B1",service:"umrah",status:"in_service",travelers:3,startDate:"2026-12-01",endDate:"2026-12-20"},
-    {id:"demo-b2",reference:"DEMO-B2",service:"umrah",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"}
+    {id:"demo-b2",reference:"DEMO-B2",service:"umrah",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-flight",reference:"DEMO-FLIGHT",service:"flight",status:"in_service",travelers:4,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-hotel",reference:"DEMO-HOTEL",service:"hotel",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-cancelled",reference:"DEMO-CANCELLED",service:"tour",status:"cancelled",travelers:5,startDate:"2026-12-01",endDate:"2026-12-20"}
   ],
   links: [{campaignId:"demo-c",bookingId:"demo-b1"},{campaignId:"demo-c",bookingId:"demo-b2"}],
-  returns: [{bookingId:"demo-b1",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"}]
+  returns: [{bookingId:"demo-b1",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"},
+    {bookingId:"demo-flight",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"}]
 };
 function renderCampaignReturnDemo(date,ar){
   const output = document.getElementById("campaign-return-demo");
@@ -72,6 +76,10 @@ function renderCampaignReturnDemo(date,ar){
   output.textContent = ar
     ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked} | المسافرون المسجّلون في حجوزات بلا سجل عودة ${row.untrackedTravelers}. المسافرون المسجّلون حسب مدة تأخر حجوزاتهم: ١–٧ أيام: ${oneToSevenDays}؛ ٨–٣٠ يوماً: ${eightToThirtyDays}؛ أكثر من ٣٠ يوماً: ${overThirtyDays}.`
     : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked} | Travelers booked without a return record ${row.untrackedTravelers}. Booked travelers by days overdue: 1–7 days: ${oneToSevenDays}; 8–30 days: ${eightToThirtyDays}; over 30 days: ${overThirtyDays}.`;
+  const {activeBookings,activeTravelers,activeWithoutReturn,overdue,overdueBookedTravelers} = result.standalone;
+  output.textContent += ar
+    ? ` مثال لحجوزات وهمية خارج الحملات: حجوزات مؤكّدة أو قيد التنفيذ ${activeBookings} | المسافرون المسجّلون فيها ${activeTravelers} | حجوزات منها بلا سجل عودة ${activeWithoutReturn} | سجلات العودة المتأخرة ${overdue} | المسافرون المسجّلون في الحجوزات ذات العودة المتأخرة ${overdueBookedTravelers}.`
+    : ` Fictional bookings outside campaigns: Confirmed or in service ${activeBookings} | Travelers booked ${activeTravelers} | Active bookings without a return record ${activeWithoutReturn} | Overdue return records ${overdue} | Travelers booked on overdue returns ${overdueBookedTravelers}.`;
 }
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;

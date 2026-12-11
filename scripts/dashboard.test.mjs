@@ -112,9 +112,12 @@ test("return demo separates booking and booked-traveler counts in both languages
  vm.runInContext(source.slice(start,end),context);
  vm.runInContext('renderCampaignReturnDemo("2026-12-31",true)',context);
  assert.match(output.textContent,/الحجوزات المتأخرة 1.*المسافرون المسجّلون في تلك الحجوزات 3.*حجوزات بلا سجل عودة 1/);
+ assert.match(output.textContent,/حجوزات مؤكّدة أو قيد التنفيذ 2.*المسافرون المسجّلون فيها 6.*حجوزات منها بلا سجل عودة 1.*سجلات العودة المتأخرة 1.*الحجوزات ذات العودة المتأخرة 4/);
  vm.runInContext('renderCampaignReturnDemo("2026-12-31",false)',context);
  assert.match(output.textContent,/Overdue bookings 1.*Travelers booked on overdue bookings 3.*Bookings without a return record 1/);
+ assert.match(output.textContent,/Confirmed or in service 2.*Travelers booked 6.*Active bookings without a return record 1.*Overdue return records 1.*Travelers booked on overdue returns 4/);
  vm.runInContext('renderCampaignReturnDemo("2026-12-20",false)',context);
+ assert.match(output.textContent,/Confirmed or in service 2.*Travelers booked 6.*Overdue return records 0.*Travelers booked on overdue returns 0/);
  assert.match(output.textContent,/Overdue bookings 0.*Travelers booked on overdue bookings 0/);
  for(const [date,one,mid,long] of [["2026-12-20",0,0,0],["2026-12-21",3,0,0],["2026-12-31",0,3,0],["2027-01-19",0,3,0],["2027-01-20",0,0,3]]){
   vm.runInContext(`renderCampaignReturnDemo("${date}",false)`,context);
