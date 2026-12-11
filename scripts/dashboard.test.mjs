@@ -116,6 +116,12 @@ test("return demo separates booking and booked-traveler counts in both languages
  assert.match(output.textContent,/Overdue bookings 1.*Travelers booked on overdue bookings 3.*Bookings without a return record 1/);
  vm.runInContext('renderCampaignReturnDemo("2026-12-20",false)',context);
  assert.match(output.textContent,/Overdue bookings 0.*Travelers booked on overdue bookings 0/);
+ for(const [date,one,mid,long] of [["2026-12-20",0,0,0],["2026-12-21",3,0,0],["2026-12-31",0,3,0],["2027-01-19",0,3,0],["2027-01-20",0,0,3]]){
+  vm.runInContext(`renderCampaignReturnDemo("${date}",false)`,context);
+  assert.ok(output.textContent.includes(`Booked travelers by days overdue: 1–7 days: ${one}; 8–30 days: ${mid}; over 30 days: ${long}.`));
+  vm.runInContext(`renderCampaignReturnDemo("${date}",true)`,context);
+  assert.ok(output.textContent.includes(`المسافرون المسجّلون حسب مدة تأخر حجوزاتهم: ١–٧ أيام: ${one}؛ ٨–٣٠ يوماً: ${mid}؛ أكثر من ٣٠ يوماً: ${long}.`));
+ }
  vm.runInContext('renderCampaignReturnDemo("",false)',context);
  assert.equal(output.textContent,"");
 });
