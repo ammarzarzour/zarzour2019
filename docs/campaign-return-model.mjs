@@ -1,6 +1,6 @@
 import { safeBookings } from './bookings-model.mjs';
 import { safeCampaigns } from './campaigns-model.mjs';
-import { summarizeReturnDeadlines, summarizeReturnOperations, validIsoDate } from './return-tracking.mjs';
+import { summarizeOverdueEscalations, summarizeReturnDeadlines, summarizeReturnOperations, validIsoDate } from './return-tracking.mjs';
 
 // Offline synthetic preview: one booking belongs to at most one campaign and has at most one return record.
 export function campaignReturnSummary(input, today) {
@@ -36,13 +36,17 @@ export function campaignReturnSummary(input, today) {
     if (!summary.ok) return fail('invalid_return');
     // These are booked headcounts, not individually confirmed return outcomes.
     const bookedTravelers = { overdue: 0, dueToday: 0, dueNextSevenDays: 0, later: 0 };
+    const overdueBookedTravelers = { oneToSevenDays: 0, eightToThirtyDays: 0, overThirtyDays: 0 };
     for (const id of ids) {
       if (!tracked.has(id)) continue;
-      const bucket = summarizeReturnDeadlines([tracked.get(id)],today);
-      if (!bucket.ok) return fail('invalid_return');
-      for (const key of Object.keys(bookedTravelers)) bookedTravelers[key] += bucket[key] * bm.get(id).travelers;
+      const record = tracked.get(id), travelers = bm.get(id).travelers;
+      const bucket = summarizeReturnDeadlines([record],today);
+      const severity = summarizeOverdueEscalations([record],today);
+      if (!bucket.ok || !severity.ok) return fail('invalid_return');
+      for (const key of Object.keys(bookedTravelers)) bookedTravelers[key] += bucket[key] * travelers;
+      for (const key of Object.keys(overdueBookedTravelers)) overdueBookedTravelers[key] += severity[key] * travelers;
     }
-    rows.push({bookedTravelers,campaignId:campaign.id, bookings:ids.length, travelers:ids.reduce((n,id)=>n+bm.get(id).travelers,0), untracked:ids.length-records.length, untrackedTravelers:ids.reduce((n,id)=>n+(tracked.has(id)?0:bm.get(id).travelers),0), overdue:summary.queue.overdue, returned:summary.queue.counts.returned, dueToday:summary.deadlines.dueToday, dueNextSevenDays:summary.deadlines.dueNextSevenDays, later:summary.deadlines.later, oneToSevenDays:summary.escalations.oneToSevenDays, eightToThirtyDays:summary.escalations.eightToThirtyDays, overThirtyDays:summary.escalations.overThirtyDays});
+    rows.push({bookedTravelers,overdueBookedTravelers,campaignId:campaign.id, bookings:ids.length, travelers:ids.reduce((n,id)=>n+bm.get(id).travelers,0), untracked:ids.length-records.length, untrackedTravelers:ids.reduce((n,id)=>n+(tracked.has(id)?0:bm.get(id).travelers),0), overdue:summary.queue.overdue, returned:summary.queue.counts.returned, dueToday:summary.deadlines.dueToday, dueNextSevenDays:summary.deadlines.dueNextSevenDays, later:summary.deadlines.later, oneToSevenDays:summary.escalations.oneToSevenDays, eightToThirtyDays:summary.escalations.eightToThirtyDays, overThirtyDays:summary.escalations.overThirtyDays});
   }
   return {ok:true, rows};
 }
