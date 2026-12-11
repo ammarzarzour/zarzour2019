@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { campaignReturnSummary } from '../docs/campaign-return-model.mjs';
 const today='2026-12-31';
 const fixture=()=>({campaigns:[{id:'c1',reference:'DEMO-C',service:'umrah',channel:'offline',status:'completed',startDate:'2026-11-01',endDate:'2026-11-30',inquiries:2,qualified:2,notes:''}],bookings:[{id:'b1',reference:'DEMO-B1',service:'umrah',status:'in_service',travelers:3,startDate:'2026-12-01',endDate:'2026-12-20'},{id:'b2',reference:'DEMO-B2',service:'umrah',status:'confirmed',travelers:2,startDate:'2026-12-01',endDate:'2026-12-20'}],links:[{campaignId:'c1',bookingId:'b1'},{campaignId:'c1',bookingId:'b2'}],returns:[{bookingId:'b1',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'}]});
-test('reconciles campaign counts without mutation',()=>{const f=fixture(),before=JSON.stringify(f);assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:2,travelers:5,untracked:1,untrackedTravelers:2,overdue:1,returned:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:1,overThirtyDays:0,bookedTravelers:{overdue:3,dueToday:0,dueNextSevenDays:0,later:0}}]});assert.equal(JSON.stringify(f),before)});
+test('reconciles campaign counts without mutation',()=>{const f=fixture(),before=JSON.stringify(f);assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:2,travelers:5,untracked:1,untrackedTravelers:2,overdue:1,returned:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:1,overThirtyDays:0,bookedTravelers:{overdue:3,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelers:{oneToSevenDays:0,eightToThirtyDays:3,overThirtyDays:0}}]});assert.equal(JSON.stringify(f),before)});
 test('rejects orphan and duplicate links',()=>{for(const link of [{campaignId:'missing',bookingId:'b1'},{campaignId:'c1',bookingId:'b1'}]){const f=fixture();f.links.push(link);assert.equal(campaignReturnSummary(f,today).ok,false)}});
 test('rejects duplicate return and mismatched dates',()=>{const f=fixture();f.returns.push({...f.returns[0]});assert.equal(campaignReturnSummary(f,today).ok,false);f.returns.pop();f.returns[0].expectedReturn='2026-12-21';assert.equal(campaignReturnSummary(f,today).ok,false)});
 test('completed return requires valid evidence',()=>{const f=fixture();f.returns[0].status='returned';assert.equal(campaignReturnSummary(f,today).ok,false);f.returns[0].actualReturn='2026-12-20';assert.equal(campaignReturnSummary(f,today).rows[0].returned,1)});
@@ -30,7 +30,7 @@ test('campaign deadline buckets respect UTC boundaries and exclude planned and r
   f.links.push({campaignId:'c1',bookingId:id});
   f.returns.push({bookingId:id,status,departureDate:'2026-11-01',expectedReturn:endDate,...(status==='returned'?{actualReturn:endDate}:{})});
  }
- assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:10,travelers:10,untracked:0,untrackedTravelers:0,overdue:5,returned:1,dueToday:1,dueNextSevenDays:1,later:1,oneToSevenDays:2,eightToThirtyDays:2,overThirtyDays:1,bookedTravelers:{overdue:5,dueToday:1,dueNextSevenDays:1,later:1}}]});
+ assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:10,travelers:10,untracked:0,untrackedTravelers:0,overdue:5,returned:1,dueToday:1,dueNextSevenDays:1,later:1,oneToSevenDays:2,eightToThirtyDays:2,overThirtyDays:1,bookedTravelers:{overdue:5,dueToday:1,dueNextSevenDays:1,later:1},overdueBookedTravelers:{oneToSevenDays:2,eightToThirtyDays:2,overThirtyDays:1}}]});
 });
 
 test('counts booked travelers by deadline separately from overdue booking records',()=>{
@@ -56,4 +56,22 @@ test('counts untracked booked travelers without treating them as overdue',()=>{
  f.links.push({campaignId:'c1',bookingId:'b3'});
  const result=campaignReturnSummary(f,today); assert.equal(result.ok,true);
  const [row]=result.rows; assert.equal(row.untracked,2); assert.equal(row.untrackedTravelers,7); assert.equal(row.bookedTravelers.overdue,3);
+});
+
+test('counts booked travelers in overdue age tiers without counting due, closed or untracked bookings',()=>{
+ const f=fixture(); f.bookings=[]; f.links=[]; f.returns=[];
+ const cases=[[1,'2026-12-30','departed'],[2,'2026-12-24','departed'],[3,'2026-12-23','departed'],[2,'2026-12-01','departed'],[7,'2026-11-30','follow_up'],[11,'2026-12-31','departed'],[13,'2026-12-30','planned'],[17,'2026-12-30','returned'],[19,'2026-12-30',null]];
+ for(const [i,[travelers,endDate,status]] of cases.entries()){
+  const id='tier-'+i,startDate='2026-11-01';
+  f.bookings.push({id,reference:'DEMO-TIER-'+i,service:'umrah',status:'confirmed',travelers,startDate,endDate});
+  f.links.push({campaignId:'c1',bookingId:id});
+  if(status) f.returns.push({bookingId:id,status,departureDate:startDate,expectedReturn:endDate,...(status==='returned'?{actualReturn:endDate}:{})});
+ }
+ const result=campaignReturnSummary(f,today);
+ assert.equal(result.ok,true);
+ const [row]=result.rows;
+ assert.deepEqual(row.overdueBookedTravelers,{oneToSevenDays:3,eightToThirtyDays:5,overThirtyDays:7});
+ assert.equal(row.bookedTravelers.overdue,15);
+ assert.equal(row.overdue,5);
+ assert.equal(row.untrackedTravelers,19);
 });
