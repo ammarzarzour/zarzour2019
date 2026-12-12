@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Only these audited, local assets may enter the independently hosted Soft site.
 export const softFiles = Object.freeze([
   'index.html', 'brief.html', 'brief.mjs', 'brief-model.mjs',
-  'projects.html', 'projects.mjs', 'projects-model.mjs',
+  'projects.html', 'projects.mjs', 'projects-model.mjs', 'office-demo.html',
 ]);
 
 export async function buildSoftStandalone(sourceDir, destinationDir) {
