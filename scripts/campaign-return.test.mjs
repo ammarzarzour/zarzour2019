@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { campaignReturnSummary } from '../docs/campaign-return-model.mjs';
 const today='2026-12-31';
-const emptyStandalone={activeBookings:0,activeTravelers:0,activeWithoutReturn:0,activeTravelersWithoutReturn:0,overdue:0,overdueBookedTravelers:0,returned:0};
+const emptyStandalone={activeBookings:0,activeTravelers:0,activeWithoutReturn:0,activeTravelersWithoutReturn:0,overdue:0,overdueBookedTravelers:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0,bookedTravelers:{overdue:0,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelersBySeverity:{oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0},returned:0};
 const fixture=()=>({campaigns:[{id:'c1',reference:'DEMO-C',service:'umrah',channel:'offline',status:'completed',startDate:'2026-11-01',endDate:'2026-11-30',inquiries:2,qualified:2,notes:''}],bookings:[{id:'b1',reference:'DEMO-B1',service:'umrah',status:'in_service',travelers:3,startDate:'2026-12-01',endDate:'2026-12-20'},{id:'b2',reference:'DEMO-B2',service:'umrah',status:'confirmed',travelers:2,startDate:'2026-12-01',endDate:'2026-12-20'}],links:[{campaignId:'c1',bookingId:'b1'},{campaignId:'c1',bookingId:'b2'}],returns:[{bookingId:'b1',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'}]});
 test('reconciles campaign counts without mutation',()=>{const f=fixture(),before=JSON.stringify(f);assert.deepEqual(campaignReturnSummary(f,today),{ok:true,rows:[{campaignId:'c1',bookings:2,travelers:5,untracked:1,untrackedTravelers:2,overdue:1,returned:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:1,overThirtyDays:0,bookedTravelers:{overdue:3,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelers:{oneToSevenDays:0,eightToThirtyDays:3,overThirtyDays:0}}],standalone:emptyStandalone});assert.equal(JSON.stringify(f),before)});
 test('rejects orphan and duplicate links',()=>{for(const link of [{campaignId:'missing',bookingId:'b1'},{campaignId:'c1',bookingId:'b1'}]){const f=fixture();f.links.push(link);assert.equal(campaignReturnSummary(f,today).ok,false)}});
@@ -85,7 +85,7 @@ const standaloneFixture=()=>{
  f.returns.push({...f.returns[0],bookingId:'flight'});
  return f;
 };
-const activeStandalone={activeBookings:2,activeTravelers:6,activeWithoutReturn:1,activeTravelersWithoutReturn:2,overdue:1,overdueBookedTravelers:4,returned:0};
+const activeStandalone={activeBookings:2,activeTravelers:6,activeWithoutReturn:1,activeTravelersWithoutReturn:2,overdue:1,overdueBookedTravelers:4,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:1,overThirtyDays:0,bookedTravelers:{overdue:4,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelersBySeverity:{oneToSevenDays:0,eightToThirtyDays:4,overThirtyDays:0},returned:0};
 test('standalone counts are separate and do not infer a hotel return from checkout',()=>{
  const f=standaloneFixture(),before=JSON.stringify(f);
  const result=campaignReturnSummary(f,today);
@@ -125,4 +125,16 @@ test('linking a booking moves it out of standalone counts and standalone can run
  f.campaigns=[]; f.links=[];
  assert.equal(campaignReturnSummary(f,'2026-12-20').standalone.overdue,0);
  assert.equal(campaignReturnSummary(f,'2026-12-21').standalone.overdue,1);
+});
+
+test('standalone deadlines use booked headcounts and exclude campaign bookings',()=>{
+ const f=standaloneFixture();
+ for(const [id,endDate,travelers] of [['today',today,3],['week','2027-01-07',5],['later','2027-01-08',7]]){
+  f.bookings.push({...f.bookings[0],id,reference:'DEMO-'+id,service:'flight',endDate,travelers});
+  f.returns.push({...f.returns[0],bookingId:id,expectedReturn:endDate});
+ }
+ const r=campaignReturnSummary(f,today); assert.equal(r.ok,true);
+ assert.deepEqual(r.standalone.bookedTravelers,{overdue:4,dueToday:3,dueNextSevenDays:5,later:7});
+ assert.equal(r.standalone.dueToday,1); assert.equal(r.standalone.dueNextSevenDays,1); assert.equal(r.standalone.later,1);
+ assert.equal(r.rows[0].bookedTravelers.overdue,3);
 });
