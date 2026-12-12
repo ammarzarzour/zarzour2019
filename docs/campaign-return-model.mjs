@@ -71,6 +71,14 @@ export function campaignReturnSummary(input, today) {
     activeTravelersWithoutReturn:countTravelers(untracked),
     overdue:standaloneReturns.overdue,
     overdueBookedTravelers:standaloneReturns.bookedTravelers.overdue,
+    dueToday:standaloneReturns.dueToday,
+    dueNextSevenDays:standaloneReturns.dueNextSevenDays,
+    later:standaloneReturns.later,
+    oneToSevenDays:standaloneReturns.oneToSevenDays,
+    eightToThirtyDays:standaloneReturns.eightToThirtyDays,
+    overThirtyDays:standaloneReturns.overThirtyDays,
+    bookedTravelers:standaloneReturns.bookedTravelers,
+    overdueBookedTravelersBySeverity:standaloneReturns.overdueBookedTravelers,
     returned:standaloneReturns.returned
   }};
 }
