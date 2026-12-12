@@ -102,3 +102,40 @@ test("dashboard updates for related storage and language changes only",()=>{
  saved="invalid";handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
  localStorage.getItem=()=>{throw Error("blocked")};handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
 });
+
+import {campaignReturnSummary} from "../docs/campaign-return-model.mjs";
+test("return demo separates booking and booked-traveler counts in both languages",()=>{
+ const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
+ const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
+ assert.ok(start>=0&&end>start);
+ const output={textContent:""},context=vm.createContext({campaignReturnSummary,document:{getElementById:id=>{assert.equal(id,"campaign-return-demo");return output}}});
+ vm.runInContext(source.slice(start,end),context);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-31",true)',context);
+ assert.match(output.textContent,/الحجوزات المتأخرة 1.*المسافرون المسجّلون في تلك الحجوزات 3.*حجوزات بلا سجل عودة 1/);
+ assert.match(output.textContent,/حجوزات مؤكّدة أو قيد التنفيذ 5.*المسافرون المسجّلون فيها 21.*حجوزات منها بلا سجل عودة 1.*سجلات العودة المتأخرة 1.*الحجوزات ذات العودة المتأخرة 4/);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-31",false)',context);
+ assert.match(output.textContent,/Overdue bookings 1.*Travelers booked on overdue bookings 3.*Bookings without a return record 1/);
+ assert.match(output.textContent,/Confirmed or in service 5.*Travelers booked 21.*Active bookings without a return record 1.*Overdue return records 1.*Travelers booked on overdue returns 4/);
+ vm.runInContext('renderCampaignReturnDemo("2026-12-20",false)',context);
+ assert.match(output.textContent,/Confirmed or in service 5.*Travelers booked 21.*Overdue return records 0.*Travelers booked on overdue returns 0/);
+ assert.match(output.textContent,/Overdue bookings 0.*Travelers booked on overdue bookings 0/);
+ for(const [date,one,mid,long] of [["2026-12-20",0,0,0],["2026-12-21",3,0,0],["2026-12-31",0,3,0],["2027-01-19",0,3,0],["2027-01-20",0,0,3]]){
+  vm.runInContext(`renderCampaignReturnDemo("${date}",false)`,context);
+  assert.ok(output.textContent.includes(`Booked travelers by days overdue: 1–7 days: ${one}; 8–30 days: ${mid}; over 30 days: ${long}.`));
+  vm.runInContext(`renderCampaignReturnDemo("${date}",true)`,context);
+  assert.ok(output.textContent.includes(`المسافرون المسجّلون حسب مدة تأخر حجوزاتهم: ١–٧ أيام: ${one}؛ ٨–٣٠ يوماً: ${mid}؛ أكثر من ٣٠ يوماً: ${long}.`));
+ }
+ const dates=[
+  ["2026-12-31",["1 / 3","1 / 5","1 / 7"],["0 / 0","1 / 4","0 / 0"]],
+  ["2027-01-01",["0 / 0","2 / 12","0 / 0"],["1 / 3","1 / 4","0 / 0"]],
+  ["2027-01-20",["0 / 0","0 / 0","0 / 0"],["0 / 0","3 / 15","1 / 4"]]
+ ];
+ for(const [date,[today,soon,later],[recent,mid,long]] of dates){
+  vm.runInContext(`renderCampaignReturnDemo("${date}",false)`,context);
+  assert.ok(output.textContent.includes(`Standalone returns (records / booked travelers): Due today: ${today}; Next 7 days: ${soon}; Later: ${later}. By days overdue: 1–7 days: ${recent}; 8–30 days: ${mid}; Over 30 days: ${long}.`));
+  vm.runInContext(`renderCampaignReturnDemo("${date}",true)`,context);
+  assert.ok(output.textContent.includes(`عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): تستحق اليوم: ${today}؛ خلال الأيام السبعة المقبلة: ${soon}؛ بعد ذلك: ${later}. حسب مدة التأخر: ١–٧ أيام: ${recent}؛ ٨–٣٠ يوماً: ${mid}؛ أكثر من ٣٠ يوماً: ${long}.`));
+ }
+ vm.runInContext('renderCampaignReturnDemo("",false)',context);
+ assert.equal(output.textContent,"");
+});

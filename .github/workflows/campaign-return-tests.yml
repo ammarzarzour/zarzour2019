@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'docs/*return*.mjs'
+      - 'docs/bookings-model.mjs'
+      - 'docs/campaigns-model.mjs'
+      - 'scripts/campaign-return.test.mjs'
       - '.github/workflows/campaign-return-tests.yml'
 permissions:
   contents: read
@@ -17,3 +20,6 @@ jobs:
           node-version: '22'
       - name: Run synthetic campaign return tests
         run: node --test docs/campaign-return-tracking.test.mjs
+      - name: Test campaign, booking, and return reconciliation
+        if: ${{ !cancelled() }}
+        run: node --test scripts/campaign-return.test.mjs

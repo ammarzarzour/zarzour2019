@@ -1,4 +1,5 @@
 import { summarizeReturnOperations } from "./return-tracking.mjs";
+import { campaignReturnSummary } from "./campaign-return-model.mjs";
 import { calculateMetrics, safePrograms } from "./operations-model.mjs";
 import { bookingMetrics, bookingReadiness, safeBookings } from "./bookings-model.mjs";
 import { visaMetrics, safeVisaCases } from "./visas-model.mjs";
@@ -52,6 +53,56 @@ const returnDemoRecords = Object.freeze([
   {status:"planned",expectedReturn:"2027-01-10"},
   {status:"returned",expectedReturn:"2026-12-24",actualReturn:"2026-12-24"}
 ].map(Object.freeze));
+const campaignDemo = {
+  campaigns: [{id:"demo-c",reference:"DEMO-C",service:"umrah",channel:"offline",status:"completed",startDate:"2026-11-01",endDate:"2026-11-30",inquiries:2,qualified:2,notes:""}],
+  bookings: [
+    {id:"demo-b1",reference:"DEMO-B1",service:"umrah",status:"in_service",travelers:3,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-b2",reference:"DEMO-B2",service:"umrah",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-flight",reference:"DEMO-FLIGHT",service:"flight",status:"in_service",travelers:4,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-hotel",reference:"DEMO-HOTEL",service:"hotel",status:"confirmed",travelers:2,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-cancelled",reference:"DEMO-CANCELLED",service:"tour",status:"cancelled",travelers:5,startDate:"2026-12-01",endDate:"2026-12-20"},
+    {id:"demo-today",reference:"DEMO-TODAY",service:"flight",status:"in_service",travelers:3,startDate:"2026-12-01",endDate:"2026-12-31"},
+    {id:"demo-soon",reference:"DEMO-SOON",service:"flight",status:"in_service",travelers:5,startDate:"2026-12-01",endDate:"2027-01-07"},
+    {id:"demo-later",reference:"DEMO-LATER",service:"flight",status:"in_service",travelers:7,startDate:"2026-12-01",endDate:"2027-01-08"}
+  ],
+  links: [{campaignId:"demo-c",bookingId:"demo-b1"},{campaignId:"demo-c",bookingId:"demo-b2"}],
+  returns: [{bookingId:"demo-b1",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"},
+    {bookingId:"demo-flight",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-20"},
+    {bookingId:"demo-today",status:"departed",departureDate:"2026-12-01",expectedReturn:"2026-12-31"},
+    {bookingId:"demo-soon",status:"departed",departureDate:"2026-12-01",expectedReturn:"2027-01-07"},
+    {bookingId:"demo-later",status:"departed",departureDate:"2026-12-01",expectedReturn:"2027-01-08"}]
+};
+function renderCampaignReturnDemo(date,ar){
+  const output = document.getElementById("campaign-return-demo");
+  output.textContent = "";
+  const result = campaignReturnSummary(campaignDemo,date);
+  if(!result.ok) return;
+  const [row] = result.rows;
+  const {oneToSevenDays,eightToThirtyDays,overThirtyDays} = row.overdueBookedTravelers;
+  output.textContent = ar
+    ? `مثال لحملة وهمية: الحجوزات المتأخرة ${row.overdue} | المسافرون المسجّلون في تلك الحجوزات ${row.bookedTravelers.overdue} | حجوزات بلا سجل عودة ${row.untracked} | المسافرون المسجّلون في حجوزات بلا سجل عودة ${row.untrackedTravelers}. المسافرون المسجّلون حسب مدة تأخر حجوزاتهم: ١–٧ أيام: ${oneToSevenDays}؛ ٨–٣٠ يوماً: ${eightToThirtyDays}؛ أكثر من ٣٠ يوماً: ${overThirtyDays}.`
+    : `Fictional campaign: Overdue bookings ${row.overdue} | Travelers booked on overdue bookings ${row.bookedTravelers.overdue} | Bookings without a return record ${row.untracked} | Travelers booked without a return record ${row.untrackedTravelers}. Booked travelers by days overdue: 1–7 days: ${oneToSevenDays}; 8–30 days: ${eightToThirtyDays}; over 30 days: ${overThirtyDays}.`;
+  const {activeBookings,activeTravelers,activeWithoutReturn,overdue,overdueBookedTravelers} = result.standalone;
+  output.textContent += ar
+    ? ` مثال لحجوزات وهمية خارج الحملات: حجوزات مؤكّدة أو قيد التنفيذ ${activeBookings} | المسافرون المسجّلون فيها ${activeTravelers} | حجوزات منها بلا سجل عودة ${activeWithoutReturn} | سجلات العودة المتأخرة ${overdue} | المسافرون المسجّلون في الحجوزات ذات العودة المتأخرة ${overdueBookedTravelers}.`
+    : ` Fictional bookings outside campaigns: Confirmed or in service ${activeBookings} | Travelers booked ${activeTravelers} | Active bookings without a return record ${activeWithoutReturn} | Overdue return records ${overdue} | Travelers booked on overdue returns ${overdueBookedTravelers}.`;
+  const standalone = result.standalone;
+  const line = (key,en,arabic,headcounts) => `${ar ? arabic : en}: ${standalone[key]} / ${headcounts[key]}`;
+  const due = [
+    line("dueToday","Due today","تستحق اليوم",standalone.bookedTravelers),
+    line("dueNextSevenDays","Next 7 days","خلال الأيام السبعة المقبلة",standalone.bookedTravelers),
+    line("later","Later","بعد ذلك",standalone.bookedTravelers)
+  ];
+  const age = [
+    line("oneToSevenDays","1–7 days","١–٧ أيام",standalone.overdueBookedTravelersBySeverity),
+    line("eightToThirtyDays","8–30 days","٨–٣٠ يوماً",standalone.overdueBookedTravelersBySeverity),
+    line("overThirtyDays","Over 30 days","أكثر من ٣٠ يوماً",standalone.overdueBookedTravelersBySeverity)
+  ];
+  const separator = ar ? "؛ " : "; ";
+  output.textContent += ar
+    ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
+    : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
+}
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
   const metrics = document.getElementById("return-demo-metrics");
@@ -60,12 +111,13 @@ function renderReturnDemo(){
   metrics.replaceChildren();
   error.textContent = "";
   const ar = lang === "ar";
+  renderCampaignReturnDemo(date,ar);
   if(!result.ok){
     error.textContent = ar ? "تعذر إعداد الملخص لهذا التاريخ؛ اختر تاريخاً صالحاً لا يسبق العودة المسجلة في المثال." : "Cannot summarize this date. Choose a valid date no earlier than the recorded sample return.";
     return;
   }
   const rows = [
-    [ar?"المتأخرون":"Overdue",result.deadlines.overdue],
+    [ar?"سجلات عودة متأخرة":"Overdue return records",result.deadlines.overdue],
     [ar?"العودة اليوم":"Due today",result.deadlines.dueToday],
     [ar?"خلال 7 أيام":"Next 7 days",result.deadlines.dueNextSevenDays],
     [ar?"تأخير 1–7 أيام":"1–7 days late",result.escalations.oneToSevenDays],
