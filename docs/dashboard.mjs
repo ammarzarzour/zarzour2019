@@ -1,5 +1,5 @@
 import { summarizeReturnOperations } from "./return-tracking.mjs";
-import { campaignReturnSummary } from "./campaign-return-model.mjs";
+import { campaignReturnSummary, campaignReturnWorklist } from "./campaign-return-model.mjs";
 import { calculateMetrics, safePrograms } from "./operations-model.mjs";
 import { bookingMetrics, bookingReadiness, safeBookings } from "./bookings-model.mjs";
 import { visaMetrics, safeVisaCases } from "./visas-model.mjs";
@@ -103,6 +103,43 @@ function renderCampaignReturnDemo(date,ar){
     ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
     : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
 }
+function renderReturnWorklist(date,ar){
+  const area = document.getElementById("return-worklist");
+  const table = document.getElementById("return-worklist-table");
+  const body = document.getElementById("return-worklist-rows");
+  const empty = document.getElementById("return-worklist-empty");
+  const result = campaignReturnWorklist(campaignDemo,date);
+  body.replaceChildren();
+  empty.textContent = "";
+  empty.hidden = true;
+  area.hidden = !result.ok;
+  table.hidden = !result.ok || result.items.length === 0;
+  if (!result.ok) return;
+  if (result.items.length === 0) {
+    empty.textContent = ar ? "لا توجد عودة مستحقة اليوم أو متأخرة في المثال." : "No returns are due today or overdue in this sample.";
+    empty.hidden = false;
+    return;
+  }
+  for (const item of result.items) {
+    const row = document.createElement("tr");
+    const booking = document.createElement("bdi");
+    booking.textContent = item.bookingReference;
+    const source = document.createElement("bdi");
+    source.textContent = item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone");
+    const dateNode = document.createElement("time");
+    dateNode.dateTime = dateNode.textContent = item.expectedReturn;
+    dateNode.dir = "ltr";
+    const timing = item.timing === 'due_today'
+      ? (ar ? "مستحق اليوم" : "Due today")
+      : (ar ? `متأخر (${item.daysOverdue} يوم)` : `${item.daysOverdue} day${item.daysOverdue === 1 ? "" : "s"} overdue`);
+    for (const value of [booking,source,dateNode,timing,String(item.bookedTravelers)]) {
+      const cell = document.createElement("td");
+      cell.append(value);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+}
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
   const metrics = document.getElementById("return-demo-metrics");
@@ -112,6 +149,7 @@ function renderReturnDemo(){
   error.textContent = "";
   const ar = lang === "ar";
   renderCampaignReturnDemo(date,ar);
+  renderReturnWorklist(date,ar);
   if(!result.ok){
     error.textContent = ar ? "تعذر إعداد الملخص لهذا التاريخ؛ اختر تاريخاً صالحاً لا يسبق العودة المسجلة في المثال." : "Cannot summarize this date. Choose a valid date no earlier than the recorded sample return.";
     return;

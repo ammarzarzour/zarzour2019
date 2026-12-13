@@ -82,3 +82,38 @@ export function campaignReturnSummary(input, today) {
     returned:standaloneReturns.returned
   }};
 }
+
+// Offline operator worklist. This is a read-only projection of validated bookings,
+// not a traveler-level return register or a trigger for notifications.
+export function campaignReturnWorklist(input, today) {
+  const validated = campaignReturnSummary(input, today);
+  if (!validated.ok) return validated;
+  const bookings = new Map(safeBookings(input.bookings).map(booking => [booking.id, booking]));
+  const campaigns = new Map(safeCampaigns(input.campaigns).map(campaign => [campaign.id, campaign]));
+  const links = new Map(input.links.map(({bookingId, campaignId}) => [bookingId, campaignId]));
+  const day = date => Date.parse(date + 'T00:00:00Z') / 86400000;
+  const asOfDay = day(today);
+  const items = [];
+  for (const record of input.returns) {
+    if (record.status === 'planned' || record.status === 'returned') continue;
+    const daysOverdue = asOfDay - day(record.expectedReturn);
+    if (daysOverdue < 0) continue;
+    const booking = bookings.get(record.bookingId);
+    const campaign = campaigns.get(links.get(booking.id));
+    items.push({
+      bookingId: booking.id,
+      bookingReference: booking.reference,
+      campaignId: campaign?.id ?? null,
+      campaignReference: campaign?.reference ?? null,
+      expectedReturn: record.expectedReturn,
+      daysOverdue,
+      timing: daysOverdue > 0 ? 'overdue' : 'due_today',
+      returnStatus: record.status,
+      bookedTravelers: booking.travelers
+    });
+  }
+  const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  items.sort((a, b) => b.daysOverdue - a.daysOverdue ||
+    compareText(a.bookingReference, b.bookingReference) || compareText(a.bookingId, b.bookingId));
+  return {ok:true, asOfDate:today, items};
+}

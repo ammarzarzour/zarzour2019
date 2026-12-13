@@ -103,7 +103,7 @@ test("dashboard updates for related storage and language changes only",()=>{
  localStorage.getItem=()=>{throw Error("blocked")};handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
 });
 
-import {campaignReturnSummary} from "../docs/campaign-return-model.mjs";
+import {campaignReturnSummary,campaignReturnWorklist} from "../docs/campaign-return-model.mjs";
 test("return demo separates booking and booked-traveler counts in both languages",()=>{
  const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
@@ -138,4 +138,33 @@ test("return demo separates booking and booked-traveler counts in both languages
  }
  vm.runInContext('renderCampaignReturnDemo("",false)',context);
  assert.equal(output.textContent,"");
+});
+
+test("return worklist renders mixed fictional rows, an empty state and no stale rows",()=>{
+ const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
+ const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
+ assert.ok(start>=0&&end>start);
+ const node=()=>({children:[],textContent:"",hidden:false,append(value){this.children.push(value)},replaceChildren(){this.children=[]}});
+ const ids=new Map(["return-worklist","return-worklist-table","return-worklist-rows","return-worklist-empty"].map(id=>[id,node()]));
+ const context=vm.createContext({campaignReturnSummary,campaignReturnWorklist,document:{getElementById:id=>ids.get(id),createElement:node}});
+ vm.runInContext(source.slice(start,end),context);
+ const render=(date,ar)=>vm.runInContext(`renderReturnWorklist(${JSON.stringify(date)},${ar})`,context);
+ const rows=()=>ids.get("return-worklist-rows").children.map(row=>row.children.map(cell=>cell.children.map(value=>value.textContent??value).join("")));
+ render("2026-12-31",false);
+ assert.deepEqual(rows(),[
+  ["DEMO-B1","DEMO-C","2026-12-20","11 days overdue","3"],
+  ["DEMO-FLIGHT","Standalone","2026-12-20","11 days overdue","4"],
+  ["DEMO-TODAY","Standalone","2026-12-31","Due today","3"]
+ ]);
+ render("2026-12-31",true);
+ assert.equal(rows()[1][1],"خارج الحملات");
+ assert.equal(rows()[2][3],"مستحق اليوم");
+ render("2026-12-19",false);
+ assert.deepEqual(rows(),[]);
+ assert.equal(ids.get("return-worklist-table").hidden,true);
+ assert.match(ids.get("return-worklist-empty").textContent,/No returns/);
+ render("",false);
+ assert.equal(ids.get("return-worklist").hidden,true);
+ assert.equal(ids.get("return-worklist-empty").textContent,"");
+ assert.deepEqual(rows(),[]);
 });

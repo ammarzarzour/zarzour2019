@@ -5,6 +5,7 @@
 <title>مركز تحكم زرزور | Zarzour Control Center</title>
 <style>
 :root{--navy:#142d4e;--navy2:#24517c;--gold:#c5a15b;--paper:#fff;--bg:#f4f6f8;--ink:#172d48;--muted:#657487;--line:#dfe5eb;--danger:#a83a3a;--good:#277451}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif;line-height:1.65}a{text-decoration:none;color:inherit}button{font:inherit}.top{background:var(--navy);color:white}.nav{width:min(1180px,calc(100% - 32px));min-height:72px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}.brand{font-weight:800}.brand small{display:block;color:#d8c58c;font-size:11px;letter-spacing:.08em}.actions{display:flex;gap:9px}.actions button,.home{border:1px solid #ffffff42;background:#ffffff0d;color:white;padding:9px 13px;border-radius:10px;cursor:pointer}.wrap{width:min(1180px,calc(100% - 32px));margin:auto}.hero{padding:48px 0 30px}.eyebrow{color:#8a7038;font-size:13px;font-weight:800}.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.2;margin:8px 0}.hero p{color:var(--muted);max-width:760px;margin:0}.notice{margin-top:20px;padding:13px 16px;border-inline-start:4px solid var(--gold);background:#fff9eb;border-radius:10px;color:#67562e;font-size:13px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0 28px}.metric{background:white;border:1px solid var(--line);border-radius:16px;padding:19px;box-shadow:0 12px 30px #142d4e0b}.metric b{font-size:30px;display:block}.metric span{color:var(--muted);font-size:13px}.board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding-bottom:48px}.module{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 12px 32px #142d4e0a}.module.attention{border-top:4px solid var(--danger)}.module.active{border-top:4px solid var(--good)}.module.empty{border-top:4px solid #9aa7b4}.module h2{margin:2px 0 16px;font-size:20px}.badge{float:inline-end;border-radius:99px;padding:4px 9px;background:#eef2f6;color:var(--muted);font-size:11px}.attention .badge{background:#fff0f0;color:var(--danger)}.active .badge{background:#eaf7f0;color:var(--good)}.module-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.module-stats span{background:#f5f7f9;border-radius:10px;padding:10px;color:var(--muted);font-size:11px}.module-stats b{display:block;color:var(--ink);font-size:21px}.open{display:inline-flex;margin-top:18px;background:var(--navy);color:white;border-radius:10px;padding:9px 14px;font-weight:700;font-size:13px}.error{color:var(--danger);font-size:12px}.soft-boundary{margin:0 0 45px;padding:19px;border:1px solid #eadfbd;background:#fffaf0;border-radius:16px;display:flex;justify-content:space-between;gap:16px;align-items:center}.soft-boundary p{margin:4px 0;color:var(--muted);font-size:13px}.soft-boundary a{color:var(--navy2);font-weight:800}.footer{padding:25px 0;border-top:1px solid var(--line);color:var(--muted);font-size:12px}@media(max-width:850px){.board{grid-template-columns:repeat(2,1fr)}.metrics{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.nav{align-items:flex-start;padding:14px 0;flex-direction:column}.board{grid-template-columns:1fr}.module-stats{grid-template-columns:repeat(3,1fr)}.soft-boundary{align-items:flex-start;flex-direction:column}}
+.return-worklist-scroll{overflow:auto}.return-worklist-scroll table{border-collapse:collapse;min-width:32rem;width:100%;font-size:.875rem}.return-worklist-scroll :is(th,td){text-align:start;border-bottom:1px solid var(--line);padding:.55rem .65rem}.return-worklist-scroll th{background:var(--bg)}.return-worklist-scroll td time{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -20,6 +21,22 @@
 <p id="return-demo-error" class="error" role="status"></p>
 <div class="module-stats" id="return-demo-metrics" aria-live="polite" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"></div>
 <p id="campaign-return-demo" aria-live="polite"></p>
+<section id="return-worklist" aria-labelledby="return-worklist-title" hidden>
+<h3 id="return-worklist-title" data-ar="قائمة متابعة العودة التجريبية" data-en="Sample return worklist">قائمة متابعة العودة التجريبية</h3>
+<p id="return-worklist-empty" role="status" hidden></p>
+<div id="return-worklist-table" class="return-worklist-scroll" role="region" aria-labelledby="return-worklist-title" tabindex="0">
+<table>
+<thead><tr>
+<th scope="col" data-ar="مرجع الحجز" data-en="Booking reference">مرجع الحجز</th>
+<th scope="col" data-ar="الحملة" data-en="Campaign">الحملة</th>
+<th scope="col" data-ar="العودة المتوقعة" data-en="Expected return">العودة المتوقعة</th>
+<th scope="col" data-ar="استحقاق العودة" data-en="Return timing">استحقاق العودة</th>
+<th scope="col" data-ar="عدد المسافرين بالحجز" data-en="Booked travelers">عدد المسافرين بالحجز</th>
+</tr></thead>
+<tbody id="return-worklist-rows"></tbody>
+</table>
+</div>
+</section>
 <p data-ar="الأعداد بحسب الحجوزات التجريبية، وليست متابعة لعودة أشخاص فعليين." data-en="Counts are based on sample bookings, not confirmed individual returns.">الأعداد بحسب الحجوزات التجريبية، وليست متابعة لعودة أشخاص فعليين.</p>
 </section>
 <section class="soft-boundary"><div><b data-ar="زرزور سوفت مستقل تقنياً" data-en="Zarzour Soft remains technically independent">زرزور سوفت مستقل تقنياً</b><p data-ar="لا يخلط مركز السفر بيانات مشاريع زرزور سوفت أو مساراتها التشغيلية." data-en="The Travel control center does not mix Zarzour Soft project data or workflows.">لا يخلط مركز السفر بيانات مشاريع زرزور سوفت أو مساراتها التشغيلية.</p></div><a href="soft/projects.html" data-ar="فتح لوحة زرزور سوفت المستقلة" data-en="Open the independent Zarzour Soft board">فتح لوحة زرزور سوفت المستقلة</a></section>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { campaignReturnSummary } from '../docs/campaign-return-model.mjs';
+import { campaignReturnSummary, campaignReturnWorklist } from '../docs/campaign-return-model.mjs';
 const today='2026-12-31';
 const emptyStandalone={activeBookings:0,activeTravelers:0,activeWithoutReturn:0,activeTravelersWithoutReturn:0,overdue:0,overdueBookedTravelers:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0,bookedTravelers:{overdue:0,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelersBySeverity:{oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0},returned:0};
 const fixture=()=>({campaigns:[{id:'c1',reference:'DEMO-C',service:'umrah',channel:'offline',status:'completed',startDate:'2026-11-01',endDate:'2026-11-30',inquiries:2,qualified:2,notes:''}],bookings:[{id:'b1',reference:'DEMO-B1',service:'umrah',status:'in_service',travelers:3,startDate:'2026-12-01',endDate:'2026-12-20'},{id:'b2',reference:'DEMO-B2',service:'umrah',status:'confirmed',travelers:2,startDate:'2026-12-01',endDate:'2026-12-20'}],links:[{campaignId:'c1',bookingId:'b1'},{campaignId:'c1',bookingId:'b2'}],returns:[{bookingId:'b1',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'}]});
@@ -137,4 +137,54 @@ test('standalone deadlines use booked headcounts and exclude campaign bookings',
  assert.deepEqual(r.standalone.bookedTravelers,{overdue:4,dueToday:3,dueNextSevenDays:5,later:7});
  assert.equal(r.standalone.dueToday,1); assert.equal(r.standalone.dueNextSevenDays,1); assert.equal(r.standalone.later,1);
  assert.equal(r.rows[0].bookedTravelers.overdue,3);
+});
+
+test('unified worklist orders explicit overdue and due-today records from both sources', () => {
+  const f = standaloneFixture();
+  const add = (id, endDate, status, travelers) => {
+    f.bookings.push({...f.bookings[0], id, reference:'DEMO-'+id, service:'flight', endDate, travelers});
+    f.returns.push({...f.returns[0], bookingId:id, expectedReturn:endDate, status,
+      ...(status === 'returned' ? {actualReturn:endDate} : {})});
+  };
+  add('today', today, 'departed', 5);
+  add('future', '2027-01-02', 'departed', 6);
+  add('planned', '2026-12-19', 'planned', 7);
+  add('returned', '2026-12-18', 'returned', 8);
+  add('old', '2026-12-17', 'follow_up', 9);
+  f.bookings[0].notes = 'Never expose this text';
+  const before = JSON.stringify(f);
+  const result = campaignReturnWorklist(f, today);
+  assert.equal(result.ok, true);
+  assert.equal(result.asOfDate, today);
+  assert.deepEqual(result.items.map(x => [x.bookingId,x.campaignReference,x.daysOverdue,x.bookedTravelers,x.timing]), [
+    ['old',null,14,9,'overdue'], ['b1','DEMO-C',11,3,'overdue'],
+    ['flight',null,11,4,'overdue'], ['today',null,0,5,'due_today']
+  ]);
+  assert.equal(result.items[0].returnStatus,'follow_up');
+  assert.equal(JSON.stringify(result).includes('Never expose'),false);
+  assert.equal(JSON.stringify(f),before);
+  f.bookings.reverse(); f.returns.reverse(); f.links.reverse();
+  assert.deepEqual(campaignReturnWorklist(f,today),result);
+});
+test('unified worklist rejects duplicate links or evidence, and invalid evidence on excluded rows', () => {
+  const f = fixture();
+  f.links.push({...f.links[0]});
+  assert.deepEqual(campaignReturnWorklist(f,today),{ok:false,reason:'invalid_link'});
+  f.links.pop();
+  f.returns.push({...f.returns[0]});
+  assert.deepEqual(campaignReturnWorklist(f,today),{ok:false,reason:'invalid_return_link'});
+  f.returns.pop();
+  f.returns[0].status = 'returned';
+  assert.deepEqual(campaignReturnWorklist(f,today),{ok:false,reason:'invalid_return'});
+});
+test('unified worklist rejects duplicate booking references rather than dropping a booking', () => {
+  const f = standaloneFixture();
+  f.bookings.find(x => x.id === 'flight').reference = 'DEMO-B1';
+  assert.deepEqual(campaignReturnWorklist(f,today),{ok:false,reason:'invalid_register'});
+});
+test('unified worklist observes the explicit UTC review date', () => {
+  const f = fixture();
+  assert.deepEqual(campaignReturnWorklist(f,'2026-12-19').items,[]);
+  assert.equal(campaignReturnWorklist(f,'2026-12-20').items[0].daysOverdue,0);
+  assert.equal(campaignReturnWorklist(f,'2026-12-21').items[0].daysOverdue,1);
 });
