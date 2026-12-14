@@ -125,21 +125,39 @@ function followupControl(item,date,ar,disabled){
     option.textContent = value ? labels[value] : (ar ? "اختر نتيجة" : "Select outcome");
     select.append(option);
   }
-  select.value = item.followup?.outcome ?? "";
+  select.value = "";
   const save = document.createElement("button");
   save.type = "submit";
   save.disabled = disabled;
-  save.textContent = ar ? "حفظ" : "Save";
-  save.setAttribute("aria-label", `${ar ? "حفظ نتيجة المتابعة" : "Save follow-up outcome"}: ${item.bookingReference}`);
+  save.textContent = ar ? "إضافة للمتابعة" : "Add follow-up";
+  save.setAttribute("aria-label", `${ar ? "إضافة نتيجة للمتابعة" : "Add follow-up outcome"}: ${item.bookingReference}`);
   const status = document.createElement("p");
   status.setAttribute("role","status");
   const saved = (value,recordedOn) => {
     status.textContent = `${ar ? "تم الحفظ" : "Saved"}: ${labels[value]} · ${recordedOn}`;
   };
+  const details = document.createElement("details");
+  const historyTitle = document.createElement("summary");
+  const historyList = document.createElement("ol");
+  details.append(historyTitle,historyList);
+  const showHistory = history => {
+    details.hidden = history.length === 0;
+    historyTitle.textContent = `${ar ? "سجل المتابعة" : "Follow-up history"} (${history.length})`;
+    historyList.replaceChildren();
+    for (const entry of history) {
+      const row = document.createElement("li");
+      const time = document.createElement("time");
+      time.dateTime = time.textContent = entry.recordedOn;
+      time.dir = "ltr";
+      row.append(time," · ",labels[entry.outcome]);
+      historyList.append(row);
+    }
+  };
+  showHistory(item.followupHistory);
   if (item.followup) saved(item.followup.outcome,item.followup.recordedOn);
   form.addEventListener("submit",event=>{
     event.preventDefault();
-    if (disabled) return;
+    if (disabled || !select.value) return;
     try {
       const outcome = select.value;
       const next = saveSampleReturnFollowup(campaignDemo,date,localStorage.getItem(RETURN_FOLLOWUP_KEY),item.bookingId,outcome);
@@ -151,13 +169,18 @@ function followupControl(item,date,ar,disabled){
         throw new Error(next.reason);
       }
       localStorage.setItem(RETURN_FOLLOWUP_KEY,next.serialized);
+      const updated = sampleReturnFollowups(campaignDemo,date,next.serialized).items
+        .find(row => row.bookingId === item.bookingId);
+      showHistory(updated.followupHistory);
+      select.value = "";
+      details.open = true;
       saved(outcome,date);
     } catch {
       status.textContent = ar ? "تعذّر الحفظ في هذا المتصفح." : "Could not save in this browser.";
     }
   });
   form.append(select,save,status);
-  cell.append(form);
+  cell.append(form,details);
   return cell;
 }
 function renderReturnWorklist(date,ar){

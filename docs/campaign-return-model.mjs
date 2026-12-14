@@ -124,19 +124,25 @@ export const RETURN_FOLLOWUP_OUTCOMES = Object.freeze(['attempted_no_reply','res
 const followupKey = row => JSON.stringify([row.bookingId, row.bookingReference, row.expectedReturn]);
 function decodeFollowups(raw) {
   try {
-    const list = JSON.parse(raw ?? '[]');
-    if (!Array.isArray(list)) return null;
-    const records = new Map();
-    for (const row of list) {
+    const data = JSON.parse(raw ?? '[]');
+    const legacy = Array.isArray(data);
+    const entries = legacy ? data : data?.version === 2 ? data.entries : null;
+    if (!Array.isArray(entries)) return null;
+    const records = new Map(), clean = [];
+    for (const row of entries) {
       if (!row || typeof row.bookingId !== 'string' || typeof row.bookingReference !== 'string' ||
           !validIsoDate(row.expectedReturn) || !validIsoDate(row.recordedOn) || row.recordedOn < row.expectedReturn ||
           !RETURN_FOLLOWUP_OUTCOMES.includes(row.outcome)) return null;
       const key = followupKey(row);
-      if (records.has(key)) return null;
+      const history = records.get(key) ?? [];
+      if (history.length && (legacy || row.recordedOn < history.at(-1).recordedOn)) return null;
       const {bookingId,bookingReference,expectedReturn,recordedOn,outcome} = row;
-      records.set(key,{bookingId,bookingReference,expectedReturn,recordedOn,outcome});
+      const entry = {bookingId,bookingReference,expectedReturn,recordedOn,outcome};
+      history.push(entry);
+      clean.push(entry);
+      records.set(key,history);
     }
-    return records;
+    return {records,entries:clean};
   } catch {
     return null;
   }
@@ -144,25 +150,26 @@ function decodeFollowups(raw) {
 export function sampleReturnFollowups(input, today, raw) {
   const list = campaignReturnWorklist(input,today);
   if (!list.ok) return list;
-  const records = decodeFollowups(raw);
-  return {...list,storageValid:records!==null,items:list.items.map(item => {
-    const found = records?.get(followupKey(item));
-    return {...item,followup:found && found.recordedOn <= today
-      ? {outcome:found.outcome,recordedOn:found.recordedOn} : null};
+  const decoded = decodeFollowups(raw);
+  return {...list,storageValid:decoded!==null,items:list.items.map(item => {
+    const history = (decoded?.records.get(followupKey(item)) ?? [])
+      .filter(row => row.recordedOn <= today)
+      .map(({outcome,recordedOn}) => ({outcome,recordedOn}));
+    return {...item,followup:history.at(-1) ?? null,followupHistory:history};
   })};
 }
-// This saves the latest structured outcome per itinerary, not an audit history.
+// A local sample timeline, not proof of return or a multi-user audit trail.
 export function saveSampleReturnFollowup(input, today, raw, bookingId, outcome) {
   const list = campaignReturnWorklist(input,today);
   if (!list.ok) return list;
   if (!RETURN_FOLLOWUP_OUTCOMES.includes(outcome)) return {ok:false,reason:'invalid_outcome'};
   const item = list.items.find(row => row.bookingId === bookingId);
   if (!item) return {ok:false,reason:'not_on_worklist'};
-  const records = decodeFollowups(raw);
-  if (!records) return {ok:false,reason:'invalid_storage'};
-  const key = followupKey(item);
-  if ((records.get(key)?.recordedOn ?? '') > today) return {ok:false,reason:'newer_followup_exists'};
+  const decoded = decodeFollowups(raw);
+  if (!decoded) return {ok:false,reason:'invalid_storage'};
+  if ((decoded.records.get(followupKey(item))?.at(-1)?.recordedOn ?? '') > today)
+    return {ok:false,reason:'newer_followup_exists'};
   const {bookingReference,expectedReturn} = item;
-  records.set(key,{bookingId,bookingReference,expectedReturn,recordedOn:today,outcome});
-  return {ok:true,serialized:JSON.stringify([...records.values()])};
+  const entry = {bookingId,bookingReference,expectedReturn,recordedOn:today,outcome};
+  return {ok:true,serialized:JSON.stringify({version:2,entries:[...decoded.entries,entry]})};
 }

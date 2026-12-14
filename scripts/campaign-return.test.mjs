@@ -221,7 +221,7 @@ test('malformed storage and itinerary changes do not assign a prior outcome', ()
   const f=fixture();
   const saved=saveSampleReturnFollowup(f,today,null,'b1','attempted_no_reply').serialized;
   assert.equal(sampleReturnFollowups(f,today,'{').items[0].followup,null);
-  const row=JSON.parse(saved)[0];
+  const row=JSON.parse(saved).entries[0];
   assert.equal(sampleReturnFollowups(f,today,JSON.stringify([row,row])).items[0].followup,null);
   f.bookings[0].endDate = '2026-12-21';
   f.returns[0].expectedReturn = '2026-12-21';
@@ -231,11 +231,45 @@ test('malformed storage and itinerary changes do not assign a prior outcome', ()
 test('bad sample storage cannot be silently replaced', () => {
   const f=fixture();
   const valid=saveSampleReturnFollowup(f,today,null,'b1','needs_review').serialized;
-  const row=JSON.parse(valid)[0];
+  const row=JSON.parse(valid).entries[0];
   for (const raw of ['{','null',JSON.stringify([row,row]),JSON.stringify([{...row,outcome:'returned'}])]) {
     const read=sampleReturnFollowups(f,today,raw);
     assert.equal(read.storageValid,false);
     assert.equal(read.items[0].followup,null);
     assert.deepEqual(saveSampleReturnFollowup(f,today,raw,'b1','response_received'),{ok:false,reason:'invalid_storage'});
   }
+});
+
+test('reads legacy data and preserves it when appending',()=>{
+ const f=fixture(), d1='2026-12-20', d2='2026-12-21';
+ const legacy=JSON.stringify([{bookingId:'b1',bookingReference:'DEMO-B1',expectedReturn:d1,recordedOn:d1,outcome:'attempted_no_reply'}]);
+ const before=sampleReturnFollowups(f,d1,legacy);
+ assert.deepEqual(before.items[0].followupHistory,[{recordedOn:d1,outcome:'attempted_no_reply'}]);
+ const saved=saveSampleReturnFollowup(f,d2,legacy,'b1','response_received');
+ assert.equal(JSON.parse(saved.serialized).version,2);
+ const view=sampleReturnFollowups(f,d2,saved.serialized).items[0];
+ assert.deepEqual(view.followupHistory,[{recordedOn:d1,outcome:'attempted_no_reply'},{recordedOn:d2,outcome:'response_received'}]);
+ assert.deepEqual(view.followup,view.followupHistory.at(-1));
+ assert.equal(view.returnStatus,'departed');
+ assert.deepEqual(sampleReturnFollowups(f,d1,saved.serialized).items[0].followupHistory,before.items[0].followupHistory);
+});
+test('same-day events keep append order, apart from other bookings',()=>{
+ const f=fixture();
+ f.returns.push({bookingId:'b2',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'});
+ let raw=null;
+ for(const [id,outcome] of [['b1','attempted_no_reply'],['b2','needs_review'],['b1','response_received']])
+  raw=saveSampleReturnFollowup(f,today,raw,id,outcome).serialized;
+ const [a,b]=sampleReturnFollowups(f,today,raw).items;
+ assert.deepEqual(a.followupHistory.map(x=>x.outcome),['attempted_no_reply','response_received']);
+ assert.deepEqual(b.followupHistory.map(x=>x.outcome),['needs_review']);
+});
+test('rejects invalid v2 history and unknown storage version instead of replacing it',()=>{
+ const f=fixture(), row={bookingId:'b1',bookingReference:'DEMO-B1',expectedReturn:'2026-12-20',recordedOn:today,outcome:'needs_review'};
+ for (const data of [{version:3,entries:[]},{version:2,entries:[row,{...row,recordedOn:'2026-12-22'}]},{version:2,entries:[{...row,outcome:'returned'}]}]) {
+  const raw=JSON.stringify(data);
+  const view=sampleReturnFollowups(f,today,raw);
+  assert.equal(view.storageValid,false);
+  assert.deepEqual(view.items[0].followupHistory,[]);
+  assert.deepEqual(saveSampleReturnFollowup(f,today,raw,'b1','response_received'),{ok:false,reason:'invalid_storage'});
+ }
 });
