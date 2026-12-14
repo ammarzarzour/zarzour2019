@@ -117,3 +117,52 @@ export function campaignReturnWorklist(input, today) {
     compareText(a.bookingReference, b.bookingReference) || compareText(a.bookingId, b.bookingId));
   return {ok:true, asOfDate:today, items};
 }
+
+// Fictional dashboard only: operational outcomes are not travel evidence.
+export const RETURN_FOLLOWUP_KEY = 'zarzour.travel.sample-return-followup.v1';
+export const RETURN_FOLLOWUP_OUTCOMES = Object.freeze(['attempted_no_reply','response_received','needs_review']);
+const followupKey = row => JSON.stringify([row.bookingId, row.bookingReference, row.expectedReturn]);
+function decodeFollowups(raw) {
+  try {
+    const list = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(list)) return null;
+    const records = new Map();
+    for (const row of list) {
+      if (!row || typeof row.bookingId !== 'string' || typeof row.bookingReference !== 'string' ||
+          !validIsoDate(row.expectedReturn) || !validIsoDate(row.recordedOn) || row.recordedOn < row.expectedReturn ||
+          !RETURN_FOLLOWUP_OUTCOMES.includes(row.outcome)) return null;
+      const key = followupKey(row);
+      if (records.has(key)) return null;
+      const {bookingId,bookingReference,expectedReturn,recordedOn,outcome} = row;
+      records.set(key,{bookingId,bookingReference,expectedReturn,recordedOn,outcome});
+    }
+    return records;
+  } catch {
+    return null;
+  }
+}
+export function sampleReturnFollowups(input, today, raw) {
+  const list = campaignReturnWorklist(input,today);
+  if (!list.ok) return list;
+  const records = decodeFollowups(raw);
+  return {...list,storageValid:records!==null,items:list.items.map(item => {
+    const found = records?.get(followupKey(item));
+    return {...item,followup:found && found.recordedOn <= today
+      ? {outcome:found.outcome,recordedOn:found.recordedOn} : null};
+  })};
+}
+// This saves the latest structured outcome per itinerary, not an audit history.
+export function saveSampleReturnFollowup(input, today, raw, bookingId, outcome) {
+  const list = campaignReturnWorklist(input,today);
+  if (!list.ok) return list;
+  if (!RETURN_FOLLOWUP_OUTCOMES.includes(outcome)) return {ok:false,reason:'invalid_outcome'};
+  const item = list.items.find(row => row.bookingId === bookingId);
+  if (!item) return {ok:false,reason:'not_on_worklist'};
+  const records = decodeFollowups(raw);
+  if (!records) return {ok:false,reason:'invalid_storage'};
+  const key = followupKey(item);
+  if ((records.get(key)?.recordedOn ?? '') > today) return {ok:false,reason:'newer_followup_exists'};
+  const {bookingReference,expectedReturn} = item;
+  records.set(key,{bookingId,bookingReference,expectedReturn,recordedOn:today,outcome});
+  return {ok:true,serialized:JSON.stringify([...records.values()])};
+}

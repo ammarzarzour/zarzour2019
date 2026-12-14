@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { campaignReturnSummary, campaignReturnWorklist } from '../docs/campaign-return-model.mjs';
+import { campaignReturnSummary, campaignReturnWorklist, sampleReturnFollowups, saveSampleReturnFollowup } from '../docs/campaign-return-model.mjs';
 const today='2026-12-31';
 const emptyStandalone={activeBookings:0,activeTravelers:0,activeWithoutReturn:0,activeTravelersWithoutReturn:0,overdue:0,overdueBookedTravelers:0,dueToday:0,dueNextSevenDays:0,later:0,oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0,bookedTravelers:{overdue:0,dueToday:0,dueNextSevenDays:0,later:0},overdueBookedTravelersBySeverity:{oneToSevenDays:0,eightToThirtyDays:0,overThirtyDays:0},returned:0};
 const fixture=()=>({campaigns:[{id:'c1',reference:'DEMO-C',service:'umrah',channel:'offline',status:'completed',startDate:'2026-11-01',endDate:'2026-11-30',inquiries:2,qualified:2,notes:''}],bookings:[{id:'b1',reference:'DEMO-B1',service:'umrah',status:'in_service',travelers:3,startDate:'2026-12-01',endDate:'2026-12-20'},{id:'b2',reference:'DEMO-B2',service:'umrah',status:'confirmed',travelers:2,startDate:'2026-12-01',endDate:'2026-12-20'}],links:[{campaignId:'c1',bookingId:'b1'},{campaignId:'c1',bookingId:'b2'}],returns:[{bookingId:'b1',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'}]});
@@ -187,4 +187,55 @@ test('unified worklist observes the explicit UTC review date', () => {
   assert.deepEqual(campaignReturnWorklist(f,'2026-12-19').items,[]);
   assert.equal(campaignReturnWorklist(f,'2026-12-20').items[0].daysOverdue,0);
   assert.equal(campaignReturnWorklist(f,'2026-12-21').items[0].daysOverdue,1);
+});
+
+test('followup persists through serialized reload without mutating totals or another booking', () => {
+  const f = fixture();
+  f.returns.push({bookingId:'b2',status:'departed',departureDate:'2026-12-01',expectedReturn:'2026-12-20'});
+  const before = JSON.stringify(f), original = campaignReturnSummary(f,today);
+  const save = saveSampleReturnFollowup(f,today,null,'b1','response_received');
+  assert.equal(save.ok,true);
+  const list = sampleReturnFollowups(f,today,save.serialized).items;
+  assert.deepEqual(list.find(row=>row.bookingId==='b1').followup,{outcome:'response_received',recordedOn:today});
+  assert.equal(list.find(row=>row.bookingId==='b1').returnStatus,'departed');
+  assert.equal(list.find(row=>row.bookingId==='b2').followup,null);
+  assert.deepEqual(campaignReturnSummary(f,today),original);
+  assert.equal(JSON.stringify(f),before);
+});
+test('followup rejects inferred returns and an outcome claiming confirmation', () => {
+  const f=fixture();
+  assert.deepEqual(saveSampleReturnFollowup(f,today,null,'b2','needs_review'),{ok:false,reason:'not_on_worklist'});
+  assert.deepEqual(saveSampleReturnFollowup(f,today,null,'b1','returned'),{ok:false,reason:'invalid_outcome'});
+  f.returns[0].status = 'returned';
+  f.returns[0].actualReturn = '2026-12-20';
+  assert.deepEqual(saveSampleReturnFollowup(f,today,null,'b1','needs_review'),{ok:false,reason:'not_on_worklist'});
+});
+test('earlier review dates hide later outcomes and do not overwrite them', () => {
+  const f = fixture();
+  const saved = saveSampleReturnFollowup(f,today,null,'b1','needs_review').serialized;
+  assert.equal(sampleReturnFollowups(f,'2026-12-20',saved).items[0].followup,null);
+  assert.deepEqual(saveSampleReturnFollowup(f,'2026-12-20',saved,'b1','attempted_no_reply'),{ok:false,reason:'newer_followup_exists'});
+  assert.equal(sampleReturnFollowups(f,today,saved).items[0].followup.outcome,'needs_review');
+});
+test('malformed storage and itinerary changes do not assign a prior outcome', () => {
+  const f=fixture();
+  const saved=saveSampleReturnFollowup(f,today,null,'b1','attempted_no_reply').serialized;
+  assert.equal(sampleReturnFollowups(f,today,'{').items[0].followup,null);
+  const row=JSON.parse(saved)[0];
+  assert.equal(sampleReturnFollowups(f,today,JSON.stringify([row,row])).items[0].followup,null);
+  f.bookings[0].endDate = '2026-12-21';
+  f.returns[0].expectedReturn = '2026-12-21';
+  assert.equal(sampleReturnFollowups(f,today,saved).items[0].followup,null);
+});
+
+test('bad sample storage cannot be silently replaced', () => {
+  const f=fixture();
+  const valid=saveSampleReturnFollowup(f,today,null,'b1','needs_review').serialized;
+  const row=JSON.parse(valid)[0];
+  for (const raw of ['{','null',JSON.stringify([row,row]),JSON.stringify([{...row,outcome:'returned'}])]) {
+    const read=sampleReturnFollowups(f,today,raw);
+    assert.equal(read.storageValid,false);
+    assert.equal(read.items[0].followup,null);
+    assert.deepEqual(saveSampleReturnFollowup(f,today,raw,'b1','response_received'),{ok:false,reason:'invalid_storage'});
+  }
 });

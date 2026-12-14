@@ -1,5 +1,8 @@
 import { summarizeReturnOperations } from "./return-tracking.mjs";
-import { campaignReturnSummary, campaignReturnWorklist } from "./campaign-return-model.mjs";
+import {
+  campaignReturnSummary, sampleReturnFollowups, saveSampleReturnFollowup,
+  RETURN_FOLLOWUP_KEY, RETURN_FOLLOWUP_OUTCOMES
+} from "./campaign-return-model.mjs";
 import { calculateMetrics, safePrograms } from "./operations-model.mjs";
 import { bookingMetrics, bookingReadiness, safeBookings } from "./bookings-model.mjs";
 import { visaMetrics, safeVisaCases } from "./visas-model.mjs";
@@ -103,12 +106,76 @@ function renderCampaignReturnDemo(date,ar){
     ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
     : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
 }
+function followupControl(item,date,ar,disabled){
+  const labels = ar ? {
+    attempted_no_reply:"ما ردّ", response_received:"وصل ردّ", needs_review:"بحاجة لمراجعة"
+  } : {
+    attempted_no_reply:"No reply", response_received:"Response received", needs_review:"Needs review"
+  };
+  const cell = document.createElement("td");
+  const form = document.createElement("form");
+  form.className = "sample-followup";
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", `${ar ? "نتيجة المتابعة" : "Follow-up outcome"}: ${item.bookingReference}`);
+  select.required = true;
+  select.disabled = disabled;
+  for (const value of ["", ...RETURN_FOLLOWUP_OUTCOMES]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value ? labels[value] : (ar ? "اختر نتيجة" : "Select outcome");
+    select.append(option);
+  }
+  select.value = item.followup?.outcome ?? "";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.disabled = disabled;
+  save.textContent = ar ? "حفظ" : "Save";
+  save.setAttribute("aria-label", `${ar ? "حفظ نتيجة المتابعة" : "Save follow-up outcome"}: ${item.bookingReference}`);
+  const status = document.createElement("p");
+  status.setAttribute("role","status");
+  const saved = (value,recordedOn) => {
+    status.textContent = `${ar ? "تم الحفظ" : "Saved"}: ${labels[value]} · ${recordedOn}`;
+  };
+  if (item.followup) saved(item.followup.outcome,item.followup.recordedOn);
+  form.addEventListener("submit",event=>{
+    event.preventDefault();
+    if (disabled) return;
+    try {
+      const outcome = select.value;
+      const next = saveSampleReturnFollowup(campaignDemo,date,localStorage.getItem(RETURN_FOLLOWUP_KEY),item.bookingId,outcome);
+      if (!next.ok) {
+        if (next.reason === "newer_followup_exists") {
+          status.textContent = ar ? "توجد نتيجة من تاريخ مراجعة أحدث، ولم تُستبدل." : "A newer outcome exists and was not replaced.";
+          return;
+        }
+        throw new Error(next.reason);
+      }
+      localStorage.setItem(RETURN_FOLLOWUP_KEY,next.serialized);
+      saved(outcome,date);
+    } catch {
+      status.textContent = ar ? "تعذّر الحفظ في هذا المتصفح." : "Could not save in this browser.";
+    }
+  });
+  form.append(select,save,status);
+  cell.append(form);
+  return cell;
+}
 function renderReturnWorklist(date,ar){
   const area = document.getElementById("return-worklist");
   const table = document.getElementById("return-worklist-table");
   const body = document.getElementById("return-worklist-rows");
   const empty = document.getElementById("return-worklist-empty");
-  const result = campaignReturnWorklist(campaignDemo,date);
+  const warning = document.getElementById("return-worklist-warning");
+  let raw = null, available = true;
+  try { raw = localStorage.getItem(RETURN_FOLLOWUP_KEY); } catch { available = false; }
+  const result = sampleReturnFollowups(campaignDemo,date,raw);
+  const allowSave = available && result.storageValid;
+  warning.textContent = "";
+  warning.hidden = true;
+  if (result.ok && !allowSave) {
+    warning.hidden = false;
+    warning.textContent = ar ? "تعذّرت قراءة نتائج المتابعة المحلية؛ الحفظ غير متاح." : "Local follow-up outcomes could not be read; saving is unavailable.";
+  }
   body.replaceChildren();
   empty.textContent = "";
   empty.hidden = true;
@@ -137,6 +204,7 @@ function renderReturnWorklist(date,ar){
       cell.append(value);
       row.append(cell);
     }
+    row.append(followupControl(item,date,ar,!allowSave));
     body.append(row);
   }
 }
