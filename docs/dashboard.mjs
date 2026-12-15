@@ -106,12 +106,8 @@ function renderCampaignReturnDemo(date,ar){
     ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
     : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
 }
-function followupControl(item,date,ar,disabled){
-  const labels = ar ? {
-    attempted_no_reply:"ما ردّ", response_received:"وصل ردّ", needs_review:"بحاجة لمراجعة"
-  } : {
-    attempted_no_reply:"No reply", response_received:"Response received", needs_review:"Needs review"
-  };
+function followupControl(item,date,ar,disabled,onSaved){
+  const labels = followupOutcomeLabels(ar);
   const cell = document.createElement("td");
   const form = document.createElement("form");
   form.className = "sample-followup";
@@ -175,6 +171,7 @@ function followupControl(item,date,ar,disabled){
       select.value = "";
       details.open = true;
       saved(outcome,date);
+      onSaved(updated.followup?.outcome ?? "uncontacted");
     } catch {
       status.textContent = ar ? "تعذّر الحفظ في هذا المتصفح." : "Could not save in this browser.";
     }
@@ -183,11 +180,50 @@ function followupControl(item,date,ar,disabled){
   cell.append(form,details);
   return cell;
 }
+function followupOutcomeLabels(ar) {
+  return ar
+    ? { attempted_no_reply:"ما ردّ", response_received:"وصل ردّ", needs_review:"بحاجة لمراجعة" }
+    : { attempted_no_reply:"No reply", response_received:"Response received", needs_review:"Needs review" };
+}
+function configureFollowupFilter(ar, disabled) {
+  const filter = document.getElementById("return-worklist-filter");
+  const prev = filter.value;
+  const labels = {
+    all: ar ? "الكل" : "All",
+    uncontacted: ar ? "ما في نتيجة مسجّلة" : "No outcome recorded",
+    ...followupOutcomeLabels(ar)
+  };
+  filter.replaceChildren();
+  for (const [value, label] of Object.entries(labels)) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    filter.append(option);
+  }
+  filter.disabled = disabled;
+  filter.value = !disabled && Object.hasOwn(labels, prev) ? prev : "all";
+}
+function applyFollowupFilter(ar) {
+  const filter = document.getElementById("return-worklist-filter");
+  const body = document.getElementById("return-worklist-rows");
+  const table = document.getElementById("return-worklist-table");
+  const empty = document.getElementById("return-worklist-empty");
+  const count = document.getElementById("return-worklist-count");
+  let shown = 0;
+  for (const row of body.children) {
+    row.hidden = filter.value !== "all" && row.dataset.followup !== filter.value;
+    if (!row.hidden) shown++;
+  }
+  table.hidden = shown === 0;
+  empty.hidden = shown !== 0;
+  empty.textContent = shown ? "" : body.children.length
+    ? (ar ? "ما في حجوزات بتطابق هالتصفية." : "No bookings match this filter.")
+    : (ar ? "لا توجد عودة مستحقة اليوم أو متأخرة في المثال." : "No returns are due today or overdue in this sample.");
+  count.textContent = shown ? (ar ? `الحجوزات الظاهرة: ${shown} من ${body.children.length}` : `Showing ${shown} of ${body.children.length} bookings`) : "";
+}
 function renderReturnWorklist(date,ar){
   const area = document.getElementById("return-worklist");
-  const table = document.getElementById("return-worklist-table");
   const body = document.getElementById("return-worklist-rows");
-  const empty = document.getElementById("return-worklist-empty");
   const warning = document.getElementById("return-worklist-warning");
   let raw = null, available = true;
   try { raw = localStorage.getItem(RETURN_FOLLOWUP_KEY); } catch { available = false; }
@@ -200,14 +236,14 @@ function renderReturnWorklist(date,ar){
     warning.textContent = ar ? "تعذّرت قراءة نتائج المتابعة المحلية؛ الحفظ غير متاح." : "Local follow-up outcomes could not be read; saving is unavailable.";
   }
   body.replaceChildren();
-  empty.textContent = "";
-  empty.hidden = true;
   area.hidden = !result.ok;
-  table.hidden = !result.ok || result.items.length === 0;
-  if (!result.ok) return;
-  if (result.items.length === 0) {
-    empty.textContent = ar ? "لا توجد عودة مستحقة اليوم أو متأخرة في المثال." : "No returns are due today or overdue in this sample.";
-    empty.hidden = false;
+  configureFollowupFilter(ar, !result.ok || !allowSave);
+  if (!result.ok) {
+    document.getElementById("return-worklist-table").hidden = true;
+    const empty = document.getElementById("return-worklist-empty");
+    empty.hidden = true;
+    empty.textContent = "";
+    document.getElementById("return-worklist-count").textContent = "";
     return;
   }
   for (const item of result.items) {
@@ -227,9 +263,15 @@ function renderReturnWorklist(date,ar){
       cell.append(value);
       row.append(cell);
     }
-    row.append(followupControl(item,date,ar,!allowSave));
+    row.dataset.followup = item.followup?.outcome ?? "uncontacted";
+    row.append(followupControl(item,date,ar,!allowSave,outcome=>{
+      row.dataset.followup = outcome;
+      applyFollowupFilter(ar);
+      if (row.hidden) document.getElementById("return-worklist-filter").focus();
+    }));
     body.append(row);
   }
+  applyFollowupFilter(ar);
 }
 function renderReturnDemo(){
   const date = document.getElementById("return-demo-date").value;
@@ -296,6 +338,7 @@ function render() {
 document.getElementById("language").addEventListener("click", () => { lang = lang === "ar" ? "en" : "ar"; try { localStorage.setItem("zarzour-language", lang); } catch {} render(); });
 document.getElementById("refresh").addEventListener("click", render);
 document.getElementById("return-demo-date").addEventListener("input", renderReturnDemo);
+document.getElementById("return-worklist-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 render();
 
 
