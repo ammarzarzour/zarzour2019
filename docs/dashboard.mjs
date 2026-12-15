@@ -203,7 +203,27 @@ function configureFollowupFilter(ar, disabled) {
   filter.disabled = disabled;
   filter.value = !disabled && Object.hasOwn(labels, prev) ? prev : "all";
 }
+function configureCampaignFilter(ar, disabled) {
+  const filter = document.getElementById("return-worklist-campaign-filter");
+  const previous = filter.value;
+  const options = [
+    ["all", ar ? "كل الحملات والحجوزات" : "All campaigns and bookings"],
+    ...campaignDemo.campaigns.map(({id, reference}) => [`campaign:${id}`, reference]),
+    ["standalone", ar ? "خارج الحملات" : "Standalone bookings"]
+  ];
+  filter.replaceChildren();
+  for (const [value, label] of options) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    if (value.startsWith("campaign:")) option.dir = "ltr";
+    filter.append(option);
+  }
+  filter.disabled = disabled;
+  filter.value = options.some(([value]) => value === previous) ? previous : "all";
+}
 function applyFollowupFilter(ar) {
+  const campaign = document.getElementById("return-worklist-campaign-filter").value;
   const filter = document.getElementById("return-worklist-filter");
   const body = document.getElementById("return-worklist-rows");
   const table = document.getElementById("return-worklist-table");
@@ -211,7 +231,8 @@ function applyFollowupFilter(ar) {
   const count = document.getElementById("return-worklist-count");
   let shown = 0;
   for (const row of body.children) {
-    row.hidden = filter.value !== "all" && row.dataset.followup !== filter.value;
+    row.hidden = (campaign !== "all" && row.dataset.campaign !== campaign)
+      || (filter.value !== "all" && row.dataset.followup !== filter.value);
     if (!row.hidden) shown++;
   }
   table.hidden = shown === 0;
@@ -237,6 +258,7 @@ function renderReturnWorklist(date,ar){
   }
   body.replaceChildren();
   area.hidden = !result.ok;
+  configureCampaignFilter(ar, !result.ok);
   configureFollowupFilter(ar, !result.ok || !allowSave);
   if (!result.ok) {
     document.getElementById("return-worklist-table").hidden = true;
@@ -263,6 +285,7 @@ function renderReturnWorklist(date,ar){
       cell.append(value);
       row.append(cell);
     }
+    row.dataset.campaign = item.campaignId === null ? "standalone" : `campaign:${item.campaignId}`;
     row.dataset.followup = item.followup?.outcome ?? "uncontacted";
     row.append(followupControl(item,date,ar,!allowSave,outcome=>{
       row.dataset.followup = outcome;
@@ -339,6 +362,7 @@ document.getElementById("language").addEventListener("click", () => { lang = lan
 document.getElementById("refresh").addEventListener("click", render);
 document.getElementById("return-demo-date").addEventListener("input", renderReturnDemo);
 document.getElementById("return-worklist-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
+document.getElementById("return-worklist-campaign-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 render();
 
 
