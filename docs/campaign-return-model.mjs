@@ -83,6 +83,20 @@ export function campaignReturnSummary(input, today) {
   }};
 }
 
+// Coverage only. A missing record does not imply a late return or that tracking applies.
+export function campaignReturnCoverageGaps(input, today) {
+  const validated = campaignReturnSummary(input, today);
+  if (!validated.ok) return validated;
+  const campaigns = new Map(safeCampaigns(input.campaigns).map(c => [c.id, c.reference]));
+  const links = new Map(input.links.map(({bookingId, campaignId}) => [bookingId, campaignId]));
+  const tracked = new Set(input.returns.map(record => record.bookingId));
+  const items = safeBookings(input.bookings)
+    .filter(b => ["confirmed", "in_service"].includes(b.status) && !tracked.has(b.id))
+    .map(b => ({bookingReference:b.reference, campaignReference:campaigns.get(links.get(b.id)) ?? null}));
+  items.sort((a,b) => a.bookingReference < b.bookingReference ? -1 : a.bookingReference > b.bookingReference ? 1 : 0);
+  return {ok:true, items};
+}
+
 // Offline operator worklist. This is a read-only projection of validated bookings,
 // not a traveler-level return register or a trigger for notifications.
 export function campaignReturnWorklist(input, today) {

@@ -1,6 +1,6 @@
 import { summarizeReturnOperations } from "./return-tracking.mjs";
 import {
-  campaignReturnSummary, sampleReturnFollowups, saveSampleReturnFollowup,
+  campaignReturnSummary, campaignReturnCoverageGaps, sampleReturnFollowups, saveSampleReturnFollowup,
   RETURN_FOLLOWUP_KEY, RETURN_FOLLOWUP_OUTCOMES
 } from "./campaign-return-model.mjs";
 import { calculateMetrics, safePrograms } from "./operations-model.mjs";
@@ -105,6 +105,32 @@ function renderCampaignReturnDemo(date,ar){
   output.textContent += ar
     ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
     : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
+}
+function renderReturnCoverage(date,ar){
+  const area = document.getElementById("return-coverage");
+  const rows = document.getElementById("return-coverage-rows");
+  const table = document.getElementById("return-coverage-table");
+  const status = document.getElementById("return-coverage-status");
+  rows.replaceChildren();
+  const result = campaignReturnCoverageGaps(campaignDemo,date);
+  area.hidden = false;
+  table.hidden = !result.ok || !result.items.length;
+  if (!result.ok) {
+    status.textContent = ar ? "تعذّر فحص السجلات التجريبية لهذا التاريخ." : "Could not check the sample records for this date.";
+    return;
+  }
+  status.textContent = result.items.length
+    ? (ar ? `عدد الحجوزات: ${result.items.length}` : `Bookings: ${result.items.length}`)
+    : (ar ? "لا توجد حجوزات نشطة بلا سجل عودة في المثال." : "No active sample bookings without a return record.");
+  for (const item of result.items) {
+    const row = document.createElement("tr");
+    for (const value of [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone")]) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    rows.append(row);
+  }
 }
 function followupControl(item,date,ar,disabled,onSaved){
   const labels = followupOutcomeLabels(ar);
@@ -306,6 +332,7 @@ function renderReturnDemo(){
   const ar = lang === "ar";
   renderCampaignReturnDemo(date,ar);
   renderReturnWorklist(date,ar);
+  renderReturnCoverage(date,ar);
   if(!result.ok){
     error.textContent = ar ? "تعذر إعداد الملخص لهذا التاريخ؛ اختر تاريخاً صالحاً لا يسبق العودة المسجلة في المثال." : "Cannot summarize this date. Choose a valid date no earlier than the recorded sample return.";
     return;

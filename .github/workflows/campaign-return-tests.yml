@@ -6,6 +6,7 @@ on:
       - 'docs/bookings-model.mjs'
       - 'docs/campaigns-model.mjs'
       - 'scripts/campaign-return.test.mjs'
+      - 'scripts/campaign-return-coverage.test.mjs'
       - '.github/workflows/campaign-return-tests.yml'
 permissions:
   contents: read
@@ -22,4 +23,4 @@ jobs:
         run: node --test docs/campaign-return-tracking.test.mjs
       - name: Test campaign, booking, and return reconciliation
         if: ${{ !cancelled() }}
-        run: node --test scripts/campaign-return.test.mjs
+        run: node --test scripts/campaign-return.test.mjs scripts/campaign-return-coverage.test.mjs
