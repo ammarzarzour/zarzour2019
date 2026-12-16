@@ -106,6 +106,11 @@ function renderCampaignReturnDemo(date,ar){
     ? ` عودة الحجوزات خارج الحملات (سجلات / مسافرون مسجّلون): ${due.join(separator)}. حسب مدة التأخر: ${age.join(separator)}.`
     : ` Standalone returns (records / booked travelers): ${due.join(separator)}. By days overdue: ${age.join(separator)}.`;
 }
+// Match the existing Bookings page labels. These describe the service, not return eligibility.
+const returnCoverageServiceLabels = {
+  ar: {flight:"تذاكر طيران", hotel:"فندق", transport:"نقل", tour:"برنامج سياحي", umrah:"عمرة", hajj:"حج"},
+  en: {flight:"Flight", hotel:"Hotel", transport:"Transport", tour:"Tour", umrah:"Umrah", hajj:"Hajj"}
+};
 function renderReturnCoverage(date,ar){
   const area = document.getElementById("return-coverage");
   const rows = document.getElementById("return-coverage-rows");
@@ -124,7 +129,8 @@ function renderReturnCoverage(date,ar){
     : (ar ? "لا توجد حجوزات نشطة بلا سجل عودة في المثال." : "No active sample bookings without a return record.");
   for (const item of result.items) {
     const row = document.createElement("tr");
-    for (const value of [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone")]) {
+    const service = returnCoverageServiceLabels[ar ? "ar" : "en"][item.service];
+    for (const value of [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone"), service]) {
       const cell = document.createElement("td");
       cell.textContent = value;
       row.append(cell);

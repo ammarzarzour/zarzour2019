@@ -16,8 +16,8 @@ test("coverage lists only active untracked bookings, not late returns", () => {
   const summary = campaignReturnSummary(records,date);
   const queue = campaignReturnWorklist(records,date);
   assert.deepEqual(campaignReturnCoverageGaps(records,date),{ok:true,items:[
-    {bookingReference:"BOOK-B",campaignReference:"CAMPAIGN-C"},
-    {bookingReference:"HOTEL",campaignReference:null}
+    {bookingReference:"BOOK-B",campaignReference:"CAMPAIGN-C",service:"umrah"},
+    {bookingReference:"HOTEL",campaignReference:null,service:"hotel"}
   ]});
   assert.equal(summary.rows[0].overdue,0);
   assert.equal(summary.standalone.overdue,1);

@@ -103,7 +103,35 @@ test("dashboard updates for related storage and language changes only",()=>{
  localStorage.getItem=()=>{throw Error("blocked")};handler({key:"zarzour-language",storageArea:localStorage});assert.equal(vm.runInContext("lang",context),"ar");
 });
 
-import {campaignReturnSummary,sampleReturnFollowups,saveSampleReturnFollowup,RETURN_FOLLOWUP_KEY,RETURN_FOLLOWUP_OUTCOMES} from "../docs/campaign-return-model.mjs";
+import {campaignReturnSummary,campaignReturnCoverageGaps,sampleReturnFollowups,saveSampleReturnFollowup,RETURN_FOLLOWUP_KEY,RETURN_FOLLOWUP_OUTCOMES} from "../docs/campaign-return-model.mjs";
+import {bookingServices} from "../docs/bookings-model.mjs";
+test("return coverage shows localized service without altering review membership",()=>{
+ const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
+ const html=readFileSync(new URL("../docs/dashboard.html",import.meta.url),"utf8");
+ const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
+ assert.ok(start>=0&&end>start);
+ const node=()=>({children:[],textContent:"",hidden:false,append(...values){this.children.push(...values)},replaceChildren(){this.children=[]}});
+ const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status"].map(id=>[id,node()]));
+ const context=vm.createContext({campaignReturnCoverageGaps,document:{getElementById:id=>ids.get(id),createElement:node}});
+ vm.runInContext(source.slice(start,end),context);
+ const render=(date,ar)=>vm.runInContext(`renderReturnCoverage(${JSON.stringify(date)},${ar})`,context);
+ const rows=()=>ids.get("return-coverage-rows").children.map(row=>row.children.map(cell=>cell.textContent));
+ for(const lang of ["en","ar"]){
+  const keys=vm.runInContext(`Object.keys(returnCoverageServiceLabels.${lang}).sort()`,context);
+  assert.deepEqual(Array.from(keys),Array.from(bookingServices).sort());
+ }
+ render("2026-12-31",false);
+ assert.deepEqual(rows(),[["DEMO-B2","DEMO-C","Umrah"],["DEMO-HOTEL","Standalone","Hotel"]]);
+ render("2026-12-31",true);
+ assert.deepEqual(rows(),[["DEMO-B2","DEMO-C","عمرة"],["DEMO-HOTEL","خارج الحملات","فندق"]]);
+ render("",true);
+ assert.equal(ids.get("return-coverage-table").hidden,true);
+ assert.deepEqual(rows(),[]);
+ render("2026-12-31",false);
+ assert.equal(ids.get("return-coverage-table").hidden,false);
+ assert.equal(rows()[1][2],"Hotel");
+ assert.match(html,/<th scope="col" data-ar="نوع الخدمة" data-en="Service type">نوع الخدمة<\/th>/);
+});
 test("return demo separates booking and booked-traveler counts in both languages",()=>{
  const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
