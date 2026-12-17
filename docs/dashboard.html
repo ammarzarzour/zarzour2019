@@ -27,6 +27,16 @@
 <section id="return-coverage" aria-labelledby="return-coverage-title" hidden>
 <h3 id="return-coverage-title" data-ar="حجوزات تجريبية بلا سجل عودة" data-en="Sample bookings without a return record">حجوزات تجريبية بلا سجل عودة</h3>
 <p data-ar="للمراجعة: تأكّد أولاً إن كانت متابعة العودة مطلوبة. غياب السجل لا يعني تأخّر العودة." data-en="For review: first check whether return tracking applies. A missing record does not mean a late return.">للمراجعة: تأكّد أولاً إن كانت متابعة العودة مطلوبة. غياب السجل لا يعني تأخّر العودة.</p>
+<label for="return-coverage-service-filter" data-ar="التصفية حسب نوع الخدمة" data-en="Filter by service type">التصفية حسب نوع الخدمة</label>
+<select id="return-coverage-service-filter">
+<option value="all" data-ar="كل الخدمات" data-en="All services">كل الخدمات</option>
+<option value="flight" data-ar="تذاكر طيران" data-en="Flight">تذاكر طيران</option>
+<option value="hotel" data-ar="فندق" data-en="Hotel">فندق</option>
+<option value="transport" data-ar="نقل" data-en="Transport">نقل</option>
+<option value="tour" data-ar="برنامج سياحي" data-en="Tour">برنامج سياحي</option>
+<option value="umrah" data-ar="عمرة" data-en="Umrah">عمرة</option>
+<option value="hajj" data-ar="حج" data-en="Hajj">حج</option>
+</select>
 <p id="return-coverage-status" role="status"></p>
 <div id="return-coverage-table" class="return-worklist-scroll" role="region" aria-labelledby="return-coverage-title" tabindex="0" hidden>
 <table><thead><tr>

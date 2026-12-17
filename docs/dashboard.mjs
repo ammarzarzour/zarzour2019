@@ -113,21 +113,31 @@ const returnCoverageServiceLabels = {
 };
 function renderReturnCoverage(date,ar){
   const area = document.getElementById("return-coverage");
+  const filter = document.getElementById("return-coverage-service-filter");
   const rows = document.getElementById("return-coverage-rows");
   const table = document.getElementById("return-coverage-table");
   const status = document.getElementById("return-coverage-status");
   rows.replaceChildren();
   const result = campaignReturnCoverageGaps(campaignDemo,date);
   area.hidden = false;
-  table.hidden = !result.ok || !result.items.length;
+  filter.disabled = !result.ok;
   if (!result.ok) {
+    table.hidden = true;
     status.textContent = ar ? "تعذّر فحص السجلات التجريبية لهذا التاريخ." : "Could not check the sample records for this date.";
     return;
   }
-  status.textContent = result.items.length
-    ? (ar ? `عدد الحجوزات: ${result.items.length}` : `Bookings: ${result.items.length}`)
-    : (ar ? "لا توجد حجوزات نشطة بلا سجل عودة في المثال." : "No active sample bookings without a return record.");
-  for (const item of result.items) {
+  const visible = filter.value === "all" ? result.items : result.items.filter(item => item.service === filter.value);
+  table.hidden = visible.length === 0;
+  if (!result.items.length) {
+    status.textContent = ar ? "لا توجد حجوزات نشطة بلا سجل عودة في المثال." : "No active sample bookings without a return record.";
+  } else if (!visible.length) {
+    status.textContent = ar ? "ما في حجوزات تجريبية للمراجعة من هالنوع." : "No sample bookings of this service type to review.";
+  } else {
+    status.textContent = ar
+      ? `الحجوزات المعروضة: ${visible.length} من ${result.items.length}`
+      : `Showing ${visible.length} of ${result.items.length} bookings`;
+  }
+  for (const item of visible) {
     const row = document.createElement("tr");
     const service = returnCoverageServiceLabels[ar ? "ar" : "en"][item.service];
     for (const value of [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone"), service]) {
@@ -394,6 +404,8 @@ function render() {
 document.getElementById("language").addEventListener("click", () => { lang = lang === "ar" ? "en" : "ar"; try { localStorage.setItem("zarzour-language", lang); } catch {} render(); });
 document.getElementById("refresh").addEventListener("click", render);
 document.getElementById("return-demo-date").addEventListener("input", renderReturnDemo);
+document.getElementById("return-coverage-service-filter").addEventListener("change", () =>
+  renderReturnCoverage(document.getElementById("return-demo-date").value, lang === "ar"));
 document.getElementById("return-worklist-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 document.getElementById("return-worklist-campaign-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 render();

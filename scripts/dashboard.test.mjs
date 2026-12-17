@@ -105,14 +105,16 @@ test("dashboard updates for related storage and language changes only",()=>{
 
 import {campaignReturnSummary,campaignReturnCoverageGaps,sampleReturnFollowups,saveSampleReturnFollowup,RETURN_FOLLOWUP_KEY,RETURN_FOLLOWUP_OUTCOMES} from "../docs/campaign-return-model.mjs";
 import {bookingServices} from "../docs/bookings-model.mjs";
-test("return coverage shows localized service without altering review membership",()=>{
+test("return coverage filters visible sample bookings by service without changing summaries",()=>{
  const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
  const html=readFileSync(new URL("../docs/dashboard.html",import.meta.url),"utf8");
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
  assert.ok(start>=0&&end>start);
  const node=()=>({children:[],textContent:"",hidden:false,append(...values){this.children.push(...values)},replaceChildren(){this.children=[]}});
- const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status"].map(id=>[id,node()]));
- const context=vm.createContext({campaignReturnCoverageGaps,document:{getElementById:id=>ids.get(id),createElement:node}});
+ const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status","return-coverage-service-filter","campaign-return-demo"].map(id=>[id,node()]));
+ const filter=ids.get("return-coverage-service-filter");
+ filter.value="all";
+ const context=vm.createContext({campaignReturnSummary,campaignReturnCoverageGaps,document:{getElementById:id=>ids.get(id),createElement:node}});
  vm.runInContext(source.slice(start,end),context);
  const render=(date,ar)=>vm.runInContext(`renderReturnCoverage(${JSON.stringify(date)},${ar})`,context);
  const rows=()=>ids.get("return-coverage-rows").children.map(row=>row.children.map(cell=>cell.textContent));
@@ -130,6 +132,41 @@ test("return coverage shows localized service without altering review membership
  render("2026-12-31",false);
  assert.equal(ids.get("return-coverage-table").hidden,false);
  assert.equal(rows()[1][2],"Hotel");
+ const summary=()=>{vm.runInContext('renderCampaignReturnDemo("2026-12-31",false)',context);return ids.get("campaign-return-demo").textContent};
+ const baseline=summary();
+ filter.value="umrah";
+ render("2026-12-31",false);
+ assert.deepEqual(rows(),[["DEMO-B2","DEMO-C","Umrah"]]);
+ assert.equal(ids.get("return-coverage-status").textContent,"Showing 1 of 2 bookings");
+ render("2026-12-31",true);
+ assert.deepEqual(rows(),[["DEMO-B2","DEMO-C","عمرة"]]);
+ assert.equal(filter.value,"umrah");
+ render("",true);
+ assert.equal(filter.disabled,true);
+ render("2026-12-30",true);
+ assert.equal(filter.disabled,false);
+ assert.equal(filter.value,"umrah");
+ assert.deepEqual(rows(),[["DEMO-B2","DEMO-C","عمرة"]]);
+ filter.value="hotel";
+ render("2026-12-31",true);
+ assert.deepEqual(rows(),[["DEMO-HOTEL","خارج الحملات","فندق"]]);
+ filter.value="flight";
+ render("2026-12-31",false);
+ assert.deepEqual(rows(),[]);
+ assert.equal(ids.get("return-coverage-table").hidden,true);
+ assert.match(ids.get("return-coverage-status").textContent,/No sample bookings of this service type/);
+ filter.value="all";
+ render("2026-12-31",false);
+ assert.equal(rows().length,2);
+ assert.equal(summary(),baseline);
+ const select=html.match(/<select id="return-coverage-service-filter">([\s\S]*?)<\/select>/)[1];
+ assert.deepEqual([...select.matchAll(/<option value="([^"]+)" data-ar="([^"]+)" data-en="([^"]+)">/g)].slice(1).map(match=>match.slice(1)),bookingServices.map(value=>[
+  value,
+  vm.runInContext(`returnCoverageServiceLabels.ar[${JSON.stringify(value)}]`,context),
+  vm.runInContext(`returnCoverageServiceLabels.en[${JSON.stringify(value)}]`,context)
+ ]));
+ assert.match(html,/<label for="return-coverage-service-filter"/);
+ assert.match(source,/getElementById\("return-coverage-service-filter"\)\.addEventListener\("change", \(\) =>\s*renderReturnCoverage\(/);
  assert.match(html,/<th scope="col" data-ar="نوع الخدمة" data-en="Service type">نوع الخدمة<\/th>/);
 });
 test("return demo separates booking and booked-traveler counts in both languages",()=>{
