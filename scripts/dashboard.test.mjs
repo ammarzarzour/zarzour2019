@@ -111,7 +111,7 @@ test("return coverage filters visible sample bookings by service without changin
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
  assert.ok(start>=0&&end>start);
  const node=()=>({children:[],textContent:"",hidden:false,append(...values){this.children.push(...values)},replaceChildren(){this.children=[]}});
- const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status","return-coverage-service-filter","campaign-return-demo"].map(id=>[id,node()]));
+ const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status","return-coverage-service-filter","return-coverage-export","campaign-return-demo"].map(id=>[id,node()]));
  const filter=ids.get("return-coverage-service-filter");
  filter.value="all";
  const context=vm.createContext({campaignReturnSummary,campaignReturnCoverageGaps,document:{getElementById:id=>ids.get(id),createElement:node}});
@@ -169,6 +169,55 @@ test("return coverage filters visible sample bookings by service without changin
  assert.match(source,/getElementById\("return-coverage-service-filter"\)\.addEventListener\("change", \(\) =>\s*renderReturnCoverage\(/);
  assert.match(html,/<th scope="col" data-ar="نوع الخدمة" data-en="Service type">نوع الخدمة<\/th>/);
 });
+
+test("sample coverage CSV downloads exactly the visible review rows and no empty file",()=>{
+ const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
+ const html=readFileSync(new URL("../docs/dashboard.html",import.meta.url),"utf8");
+ const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
+ const transfers=[],urls=new Map(),revoked=[];
+ const node=()=>({children:[],textContent:"",append(...values){this.children.push(...values)},replaceChildren(){this.children=[]},remove(){this.removed=true},click(){transfers.push({link:this,blob:urls.get(this.href)})}});
+ const ids=new Map(["return-coverage","return-coverage-rows","return-coverage-table","return-coverage-status","return-coverage-service-filter","return-coverage-export","return-demo-date"].map(id=>[id,node()]));
+ const button=ids.get("return-coverage-export");
+ button.addEventListener=(event,listener)=>{assert.equal(event,"click");button.click=listener};
+ const filter=ids.get("return-coverage-service-filter"),date=ids.get("return-demo-date");
+ const document={body:node(),getElementById:id=>ids.get(id),createElement:node};
+ const context=vm.createContext({campaignReturnCoverageGaps,document,Blob:class {constructor(parts,options){this.text=parts.join("");this.type=options.type}},URL:{
+  createObjectURL(blob){const url="blob:fixture-"+urls.size;urls.set(url,blob);return url},
+  revokeObjectURL(url){revoked.push(url)}
+ },setTimeout(fn){fn()}});
+ vm.runInContext(source.slice(start,end),context);
+ const registration=source.match(/document\.getElementById\("return-coverage-export"\)\.addEventListener\("click", \(\) =>\s*downloadReturnCoverage\([^\n]+\);/);
+ assert.ok(registration);
+ vm.runInContext('let lang = "ar";\n'+ registration[0],context);
+ assert.match(html,/<button id="return-coverage-export" type="button" disabled data-ar="[^"]+" data-en="[^"]+">/);
+ function draw(service,language,selectedDate="2026-12-31"){
+  filter.value=service;date.value=selectedDate;
+  vm.runInContext('lang = '+JSON.stringify(language)+'; renderReturnCoverage(document.getElementById("return-demo-date").value,lang === "ar")',context);
+ }
+ function verify(service,language,header,rows){
+  draw(service,language);
+  assert.equal(button.disabled,false);
+  assert.deepEqual(ids.get("return-coverage-rows").children.map(row=>row.children.map(cell=>cell.textContent)),rows);
+  button.click();
+  const {link,blob}=transfers.at(-1);
+  assert.equal(link.download,"zarzour-sample-return-review-2026-12-31-"+language+".csv");
+  assert.equal(link.removed,true);
+  assert.equal(revoked.at(-1),link.href);
+  assert.equal(blob.type,"text/csv;charset=utf-8");
+  assert.equal(blob.text,"\uFEFF"+[header,...rows].map(row=>row.map(cell=>'"'+cell+'"').join(",")).join("\r\n")+"\r\n");
+ }
+ const en=["Booking reference","Campaign","Service type"],ar=["مرجع الحجز","الحملة","نوع الخدمة"];
+ verify("all","en",en,[["DEMO-B2","DEMO-C","Umrah"],["DEMO-HOTEL","Standalone","Hotel"]]);
+ verify("umrah","ar",ar,[["DEMO-B2","DEMO-C","عمرة"]]);
+ verify("hotel","ar",ar,[["DEMO-HOTEL","خارج الحملات","فندق"]]);
+ draw("flight","en");assert.equal(button.disabled,true);button.click();
+ draw("all","ar","");assert.equal(button.disabled,true);button.click();
+ assert.equal(transfers.length,3);
+ draw("all","ar");assert.equal(button.disabled,false);
+ const escaped=vm.runInContext("returnCoverageCsv([[\" =1\",\"He said \\\"hello\\\"\",\"a,b\"]],false)",context);
+ assert.ok(escaped.endsWith("\"' =1\",\"He said \"\"hello\"\"\",\"a,b\"\r\n"));
+});
+
 test("return demo separates booking and booked-traveler counts in both languages",()=>{
  const source=readFileSync(new URL("../docs/dashboard.mjs",import.meta.url),"utf8");
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);

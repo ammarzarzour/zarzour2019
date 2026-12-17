@@ -111,9 +111,44 @@ const returnCoverageServiceLabels = {
   ar: {flight:"تذاكر طيران", hotel:"فندق", transport:"نقل", tour:"برنامج سياحي", umrah:"عمرة", hajj:"حج"},
   en: {flight:"Flight", hotel:"Hotel", transport:"Transport", tour:"Tour", umrah:"Umrah", hajj:"Hajj"}
 };
+function returnCoverageRows(items,filter,ar){
+  const labels = returnCoverageServiceLabels[ar ? "ar" : "en"];
+  return items.filter(item => filter === "all" || item.service === filter)
+    .map(item => [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone"), labels[item.service]]);
+}
+
+function returnCoverageCsv(rows,ar){
+  const headers = ar ? ["مرجع الحجز","الحملة","نوع الخدمة"] : ["Booking reference","Campaign","Service type"];
+  const cell = value => {
+    const safe = /^[\s\uFEFF\u200B]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(value) ? "'" + value : value;
+    return '"' + safe.replaceAll('"','""') + '"';
+  };
+  return "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+function downloadReturnCoverage(date,filter,ar){
+  const result = campaignReturnCoverageGaps(campaignDemo,date);
+  if (!result.ok) return;
+  const rows = returnCoverageRows(result.items,filter,ar);
+  if (!rows.length) return;
+  const body = new Blob([returnCoverageCsv(rows,ar)],{type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(body);
+  const link = document.createElement("a");
+  try {
+    link.href = url;
+    link.download = `zarzour-sample-return-review-${date}-${ar ? "ar" : "en"}.csv`;
+    document.body.append(link);
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  }
+}
+
 function renderReturnCoverage(date,ar){
   const area = document.getElementById("return-coverage");
   const filter = document.getElementById("return-coverage-service-filter");
+  const exportButton = document.getElementById("return-coverage-export");
   const rows = document.getElementById("return-coverage-rows");
   const table = document.getElementById("return-coverage-table");
   const status = document.getElementById("return-coverage-status");
@@ -121,12 +156,14 @@ function renderReturnCoverage(date,ar){
   const result = campaignReturnCoverageGaps(campaignDemo,date);
   area.hidden = false;
   filter.disabled = !result.ok;
+  exportButton.disabled = true;
   if (!result.ok) {
     table.hidden = true;
     status.textContent = ar ? "تعذّر فحص السجلات التجريبية لهذا التاريخ." : "Could not check the sample records for this date.";
     return;
   }
-  const visible = filter.value === "all" ? result.items : result.items.filter(item => item.service === filter.value);
+  const visible = returnCoverageRows(result.items,filter.value,ar);
+  exportButton.disabled = visible.length === 0;
   table.hidden = visible.length === 0;
   if (!result.items.length) {
     status.textContent = ar ? "لا توجد حجوزات نشطة بلا سجل عودة في المثال." : "No active sample bookings without a return record.";
@@ -137,10 +174,9 @@ function renderReturnCoverage(date,ar){
       ? `الحجوزات المعروضة: ${visible.length} من ${result.items.length}`
       : `Showing ${visible.length} of ${result.items.length} bookings`;
   }
-  for (const item of visible) {
+  for (const values of visible) {
     const row = document.createElement("tr");
-    const service = returnCoverageServiceLabels[ar ? "ar" : "en"][item.service];
-    for (const value of [item.bookingReference, item.campaignReference ?? (ar ? "خارج الحملات" : "Standalone"), service]) {
+    for (const value of values) {
       const cell = document.createElement("td");
       cell.textContent = value;
       row.append(cell);
@@ -406,6 +442,8 @@ document.getElementById("refresh").addEventListener("click", render);
 document.getElementById("return-demo-date").addEventListener("input", renderReturnDemo);
 document.getElementById("return-coverage-service-filter").addEventListener("change", () =>
   renderReturnCoverage(document.getElementById("return-demo-date").value, lang === "ar"));
+document.getElementById("return-coverage-export").addEventListener("click", () =>
+  downloadReturnCoverage(document.getElementById("return-demo-date").value, document.getElementById("return-coverage-service-filter").value, lang === "ar"));
 document.getElementById("return-worklist-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 document.getElementById("return-worklist-campaign-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 render();
