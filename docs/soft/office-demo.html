@@ -19,6 +19,14 @@ button{color:#102c3f;background:#edf5f2;cursor:pointer}button[aria-pressed=true]
 <a href="index.html">Zarzour Soft · زرزور سوفت</a>
 <h1 id="page-title"></h1>
 <p class="notice" id="notice"></p>
+<section aria-labelledby="walkthrough-title">
+<h2 id="walkthrough-title">تجربة بدقيقة</h2>
+<ol>
+<li id="walkthrough-first">اختَر مكتب السفر التجريبي، واضغط «إعادة المثال». غيّر عدد المسافرين من ٤ إلى ٦، واضغط «حفظ».</li>
+<li id="walkthrough-second">انتقل إلى مكتب العمرة التجريبي واضغط «إعادة المثال» فيه. تأكّد أن عدده ٣، ثم ارجع لمكتب السفر لترى أن عدده بقي ٦.</li>
+<li id="walkthrough-third">نزّل سجل المكتب المفتوح إذا حابب تراجعه. الملف فيه مثال هالمكتب فقط.</li>
+</ol>
+</section>
 <nav>
 <button type="button" id="travel"></button><button type="button" id="umrah"></button>
 <button type="button" id="language">English</button>
@@ -76,12 +84,20 @@ function createDemo(storage) {
 const labels = {
   ar: {
     title:'لوحتان لمكتبين تجريبيين', notice:'بيانات وهمية محفوظة في هذا المتصفح فقط. ليست حسابات دخول أو عزلاً حقيقياً للعملاء. لا تستخدم بيانات حقيقية.',
+    walkthroughTitle:'تجربة بدقيقة',
+    walkthroughFirst:'اختَر مكتب السفر التجريبي، واضغط «إعادة المثال». غيّر عدد المسافرين من ٤ إلى ٦، واضغط «حفظ».',
+    walkthroughSecond:'انتقل إلى مكتب العمرة التجريبي واضغط «إعادة المثال» فيه. تأكّد أن عدده ٣، ثم ارجع لمكتب السفر لترى أن عدده بقي ٦.',
+    walkthroughThird:'نزّل سجل المكتب المفتوح إذا حابب تراجعه. الملف فيه مثال هالمكتب فقط.',
     headcount:'عدد المسافرين المسجّلين', save:'حفظ', reset:'إعادة المثال', export:'تنزيل سجل المكتب',
     ok:'تم الحفظ في سجل المكتب التجريبي.', resetOk:'تمت إعادة المثال.', error:'تعذّرت العملية. لم يتم تأكيد الحفظ.',
     summary:m=>'DEMO-001 · المسافرون المسجّلون — متأخر: '+m.overdue+'، موعد العودة اليوم: '+m.today
   },
   en: {
     title:'Two fictional office dashboards', notice:'Fictional data stored in this browser only. Not sign-in or customer isolation. Do not enter real data.',
+    walkthroughTitle:'One-minute walkthrough',
+    walkthroughFirst:'Select the fictional travel office and choose Reset example. Change the traveler count from 4 to 6 and choose Save.',
+    walkthroughSecond:'Switch to the fictional Umrah office and reset its example. Check that its count is 3, then return to the travel office to see that its count is still 6.',
+    walkthroughThird:'Download the record for the open office if you want to review it. The file contains only that office’s example.',
     headcount:'Booked travelers', save:'Save', reset:'Reset example', export:'Download office record',
     ok:'Saved in the fictional office register.', resetOk:'Example restored.', error:'Operation failed. Save was not confirmed.',
     summary:m=>'DEMO-001 · Booked travelers — overdue: '+m.overdue+', due today: '+m.today
@@ -97,7 +113,9 @@ function render() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   for (const [target,key] of Object.entries({
-    'page-title':'title', notice:'notice', 'headcount-label':'headcount', save:'save', reset:'reset', export:'export'
+    'page-title':'title', notice:'notice', 'headcount-label':'headcount', save:'save', reset:'reset', export:'export',
+    'walkthrough-title':'walkthroughTitle', 'walkthrough-first':'walkthroughFirst',
+    'walkthrough-second':'walkthroughSecond', 'walkthrough-third':'walkthroughThird'
   })) el(target).textContent=t[key];
   el('language').textContent=lang==='ar'?'English':'العربية';
   for (const office of Object.keys(offices)) {
