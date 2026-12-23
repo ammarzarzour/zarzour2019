@@ -300,7 +300,22 @@ function configureCampaignFilter(ar, disabled) {
   filter.disabled = disabled;
   filter.value = options.some(([value]) => value === previous) ? previous : "all";
 }
+function configureTimingFilter(ar, disabled) {
+  const filter = document.getElementById("return-worklist-timing-filter");
+  const previous = filter.value;
+  const labels = {all:ar?"الكل":"All", due_today:ar?"مستحق اليوم":"Due today", overdue:ar?"متأخر":"Overdue"};
+  filter.replaceChildren();
+  for (const [value,text] of Object.entries(labels)) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    filter.append(option);
+  }
+  filter.disabled = disabled;
+  filter.value = Object.hasOwn(labels,previous) ? previous : "all";
+}
 function applyFollowupFilter(ar) {
+  const timing = document.getElementById("return-worklist-timing-filter").value;
   const campaign = document.getElementById("return-worklist-campaign-filter").value;
   const filter = document.getElementById("return-worklist-filter");
   const body = document.getElementById("return-worklist-rows");
@@ -310,7 +325,8 @@ function applyFollowupFilter(ar) {
   let shown = 0;
   for (const row of body.children) {
     row.hidden = (campaign !== "all" && row.dataset.campaign !== campaign)
-      || (filter.value !== "all" && row.dataset.followup !== filter.value);
+      || (filter.value !== "all" && row.dataset.followup !== filter.value)
+      || (timing !== "all" && row.dataset.timing !== timing);
     if (!row.hidden) shown++;
   }
   table.hidden = shown === 0;
@@ -337,6 +353,7 @@ function renderReturnWorklist(date,ar){
   body.replaceChildren();
   area.hidden = !result.ok;
   configureCampaignFilter(ar, !result.ok);
+  configureTimingFilter(ar, !result.ok);
   configureFollowupFilter(ar, !result.ok || !allowSave);
   if (!result.ok) {
     document.getElementById("return-worklist-table").hidden = true;
@@ -365,6 +382,7 @@ function renderReturnWorklist(date,ar){
     }
     row.dataset.campaign = item.campaignId === null ? "standalone" : `campaign:${item.campaignId}`;
     row.dataset.followup = item.followup?.outcome ?? "uncontacted";
+    row.dataset.timing = item.timing;
     row.append(followupControl(item,date,ar,!allowSave,outcome=>{
       row.dataset.followup = outcome;
       applyFollowupFilter(ar);
@@ -446,6 +464,7 @@ document.getElementById("return-coverage-export").addEventListener("click", () =
   downloadReturnCoverage(document.getElementById("return-demo-date").value, document.getElementById("return-coverage-service-filter").value, lang === "ar"));
 document.getElementById("return-worklist-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 document.getElementById("return-worklist-campaign-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
+document.getElementById("return-worklist-timing-filter").addEventListener("change", () => applyFollowupFilter(lang === "ar"));
 render();
 
 

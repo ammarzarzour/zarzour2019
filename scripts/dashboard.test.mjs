@@ -259,7 +259,7 @@ test("return worklist renders mixed fictional rows, an empty state and no stale 
  const start=source.indexOf("const campaignDemo ="),end=source.indexOf("function renderReturnDemo()",start);
  assert.ok(start>=0&&end>start);
  const node=()=>({children:[],dataset:{},value:"",textContent:"",hidden:false,focus(){this.focused=true},append(...values){this.children.push(...values)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(type,fn){this[type]=fn}});
- const ids=new Map(["return-worklist","return-worklist-table","return-worklist-rows","return-worklist-empty","return-worklist-warning","return-worklist-filter","return-worklist-campaign-filter","return-worklist-count","campaign-return-demo"].map(id=>[id,node()]));
+ const ids=new Map(["return-worklist","return-worklist-table","return-worklist-rows","return-worklist-empty","return-worklist-warning","return-worklist-filter","return-worklist-campaign-filter","return-worklist-timing-filter","return-worklist-count","campaign-return-demo"].map(id=>[id,node()]));
  let stored=null, cannotWrite=false, cannotRead=false;
  const storage={getItem(key){assert.equal(key,RETURN_FOLLOWUP_KEY);if(cannotRead)throw Error("blocked");return stored},setItem(key,value){assert.equal(key,RETURN_FOLLOWUP_KEY);if(cannotWrite)throw Error("quota");stored=value}};
  const context=vm.createContext({campaignReturnSummary,sampleReturnFollowups,saveSampleReturnFollowup,RETURN_FOLLOWUP_KEY,RETURN_FOLLOWUP_OUTCOMES,localStorage:storage,document:{getElementById:id=>ids.get(id),createElement:node}});
@@ -330,6 +330,18 @@ test("return worklist renders mixed fictional rows, an empty state and no stale 
  assert.deepEqual(displayedBookings(),[]);
  show("uncontacted");
  assert.deepEqual(displayedBookings(),["DEMO-FLIGHT","DEMO-TODAY"]);
+ const timing=ids.get("return-worklist-timing-filter");
+ const showTiming=id=>{timing.value=id;vm.runInContext("applyFollowupFilter(false)",context)};
+ assert.deepEqual(timing.children.map(x=>x.value),["all","due_today","overdue"]);
+ showTiming("due_today");
+ assert.deepEqual(displayedBookings(),["DEMO-TODAY"]);
+ render("2026-12-31",true);
+ assert.equal(timing.value,"due_today");
+ assert.equal(timing.children[1].textContent,"مستحق اليوم");
+ showTiming("overdue");
+ assert.deepEqual(displayedBookings(),["DEMO-FLIGHT"]);
+ showTiming("all");
+ assert.deepEqual(displayedBookings(),["DEMO-FLIGHT","DEMO-TODAY"]);
  showCampaign("campaign:demo-c");
  assert.deepEqual(displayedBookings(),[]);
  show("attempted_no_reply");
@@ -352,6 +364,7 @@ test("return worklist renders mixed fictional rows, an empty state and no stale 
  assert.equal(filter.value,"all");
  assert.match(ids.get("return-worklist-warning").textContent,/saving is unavailable/);
  assert.equal(campaign.disabled,false);
+ assert.equal(timing.disabled,false);
  assert.deepEqual(displayedBookings(),["DEMO-B1"]);
  showCampaign("standalone");
  assert.deepEqual(displayedBookings(),["DEMO-FLIGHT","DEMO-TODAY"]);
