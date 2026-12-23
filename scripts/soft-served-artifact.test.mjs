@@ -1,4 +1,4 @@
-// Verify that the EXACT seven-file Zarzour Soft release works when served as
+// Verify that the EXACT eight-file Zarzour Soft release works when served as
 // an independent static site; no real network endpoint, database, or login.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,7 +45,7 @@ after(async () => {
   if (server) await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
 });
 
-test('real independent release has exactly the seven allowlisted source-matching files', async () => {
+test('real independent release has exactly the eight allowlisted source-matching files', async () => {
   assert.deepEqual((await readdir(root)).sort(), [...softFiles].sort());
   for (const name of softFiles) {
     const actual = await readFile(path.join(root, name));
@@ -67,13 +67,13 @@ test('all pages and browser modules are accessible at a separate static host roo
 });
 
 test('independent site also resolves its exact relative pages from a subpath', async () => {
-  for (const name of ['index.html', 'brief.html', 'projects.html', 'brief.mjs', 'projects-model.mjs']) {
+  for (const name of ['index.html', 'brief.html', 'projects.html', 'office-demo.html', 'brief.mjs', 'projects-model.mjs']) {
     const response = await fetch(origin + '/standalone-soft/' + name);
     assert.equal(response.status, 200, name);
     assert.equal(await response.text(), await readFile(path.join(root, name), 'utf8'));
   }
   const index = await (await fetch(origin + '/standalone-soft/')).text();
-  for (const href of ['brief.html', 'projects.html']) {
+  for (const href of ['brief.html', 'projects.html', 'office-demo.html']) {
     assert.ok(index.includes('href="' + href + '"'));
     assert.equal((await fetch(new URL(href, origin + '/standalone-soft/'))).status, 200);
   }
@@ -97,4 +97,45 @@ test('the standalone browser modules make no Travel or remote runtime requests',
     assert.doesNotMatch(content, /<\s*(?:iframe|base)\b/i, name);
     assert.doesNotMatch(content, /(?:^|["'])\/(?:api|travel|dashboard)/i, name);
   }
+});
+
+test('office demo keeps same-reference edits, exports, and resets separate', async () => {
+  const {runInNewContext} = await import('node:vm');
+  const html = await (await fetch(origin + '/standalone-soft/office-demo.html')).text();
+  const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script, 'served demo script missing');
+  const boundary = script.indexOf('const labels =');
+  assert.ok(boundary > 0);
+  const untouched = {'zarzour-soft-projects-v1':'soft sentinel','zarzour-bookings-v1':'travel sentinel'};
+  const values = new Map(Object.entries(untouched));
+  const storage = {
+    getItem:key=>values.get(key) ?? null,
+    setItem:(key,value)=>values.set(key,value),
+    removeItem:key=>values.delete(key),
+  };
+  const make = runInNewContext(script.slice(0,boundary) + '\ncreateDemo');
+  const demo = make(storage);
+  assert.equal(demo.booking('travel').reference, demo.booking('umrah').reference);
+  assert.equal(demo.summary('travel').overdue, 4);
+  assert.equal(demo.summary('umrah').today, 3);
+  assert.throws(()=>demo.update('umrah',0), /Expected/);
+  demo.update('umrah',6);
+  assert.equal(make(storage).summary('umrah').today, 6);
+  assert.equal(demo.exportOffice('travel').bookings[0].headcount, 4);
+  assert.equal(demo.exportOffice('umrah').bookings[0].headcount, 6);
+  assert.equal(demo.exportOffice('umrah').bookings.length, 1);
+  demo.reset('umrah');
+  assert.equal(demo.summary('umrah').today, 3);
+  const officeKey='zarzour-soft-fictional-office-v1:umrah';
+  for (const bad of ['',' 4','04','4.0','4e0','0x4','100','0']) {
+    values.set(officeKey,bad);
+    assert.throws(()=>demo.booking('umrah'), /Invalid local demo data/);
+    assert.throws(()=>demo.exportOffice('umrah'), /Invalid local demo data/);
+    assert.equal(demo.booking('travel').headcount,4);
+  }
+  demo.reset('umrah');
+  assert.equal(demo.booking('umrah').headcount,3);
+  assert.match(html,/form-action 'none'/);
+  for(const id of ['headcount','save','reset','export']) assert.match(html,new RegExp('id="'+id+'"[^>]*disabled'));
+  assert.deepEqual(Object.fromEntries(values), untouched);
 });

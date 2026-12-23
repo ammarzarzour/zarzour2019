@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zarzour Soft | Fictional office demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f4;color:#102c3f;font:1rem/1.6 system-ui,sans-serif}
+main{width:min(42rem,calc(100% - 2rem));margin:2rem auto;padding:1.25rem;background:#fff;border-radius:1rem}
+nav,form{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}h1{line-height:1.25}
+button,input{font:inherit;padding:.45rem .7rem;border-radius:.5rem;border:1px solid #587481}
+button{color:#102c3f;background:#edf5f2;cursor:pointer}button[aria-pressed=true]{color:white;background:#235e58}
+.notice{padding:.75rem;background:#fff4d8;border-inline-start:4px solid #a47717}
+#status{min-height:1.6em}
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">Zarzour Soft · زرزور سوفت</a>
+<h1 id="page-title"></h1>
+<p class="notice" id="notice"></p>
+<section aria-labelledby="walkthrough-title">
+<h2 id="walkthrough-title">تجربة بدقيقة</h2>
+<ol>
+<li id="walkthrough-first">اختَر مكتب السفر التجريبي، واضغط «إعادة المثال». غيّر عدد المسافرين من ٤ إلى ٦، واضغط «حفظ».</li>
+<li id="walkthrough-second">انتقل إلى مكتب العمرة التجريبي واضغط «إعادة المثال» فيه. تأكّد أن عدده ٣، ثم ارجع لمكتب السفر لترى أن عدده بقي ٦.</li>
+<li id="walkthrough-third">نزّل سجل المكتب المفتوح إذا حابب تراجعه. الملف فيه مثال هالمكتب فقط.</li>
+</ol>
+</section>
+<nav>
+<button type="button" id="travel"></button><button type="button" id="umrah"></button>
+<button type="button" id="language">English</button>
+</nav>
+<h2 id="office-title"></h2>
+<p id="summary"></p>
+<form id="edit">
+<label for="headcount" id="headcount-label"></label>
+<input id="headcount" type="number" min="1" max="99" required disabled>
+<button type="submit" id="save" disabled></button><button type="button" id="reset" disabled></button>
+<button type="button" id="export" disabled></button>
+</form>
+<p id="status" role="status"></p>
+</main>
+<script type="module">
+const offices = Object.freeze({
+  travel: { ar: 'مكتب سفر تجريبي', en: 'Fictional travel office', headcount: 4, due: 'overdue' },
+  umrah: { ar: 'مكتب عمرة تجريبي', en: 'Fictional Umrah office', headcount: 3, due: 'today' }
+});
+function createDemo(storage) {
+  function office(id) {
+    if (!Object.hasOwn(offices, id)) throw new Error('Unknown demo office');
+    return offices[id];
+  }
+  function key(id) {
+    office(id);
+    return 'zarzour-soft-fictional-office-v1:' + id;
+  }
+  function booking(id) {
+    const {headcount: initial, due} = office(id);
+    const raw = storage.getItem(key(id));
+    if (raw !== null && !/^[1-9][0-9]?$/.test(raw)) throw new Error("Invalid local demo data");
+    const headcount = raw === null ? initial : Number(raw);
+    if (!Number.isInteger(headcount) || headcount < 1 || headcount > 99)
+      throw new Error('Invalid local demo data');
+    return {reference:'DEMO-001', headcount, due};
+  }
+  function summary(id) {
+    const row = booking(id);
+    return {overdue:row.due === 'overdue' ? row.headcount : 0,
+            today:row.due === 'today' ? row.headcount : 0};
+  }
+  function update(id, headcount) {
+    const k = key(id);
+    if (!Number.isInteger(headcount) || headcount < 1 || headcount > 99)
+      throw new Error('Expected 1–99 travelers');
+    storage.setItem(k, String(headcount));
+  }
+  function reset(id) { storage.removeItem(key(id)); }
+  function exportOffice(id) {
+    return {fictional:true, office:id, bookings:[booking(id)]};
+  }
+  return {booking, summary, update, reset, exportOffice};
+}
+
+const labels = {
+  ar: {
+    title:'لوحتان لمكتبين تجريبيين', notice:'بيانات وهمية محفوظة في هذا المتصفح فقط. ليست حسابات دخول أو عزلاً حقيقياً للعملاء. لا تستخدم بيانات حقيقية.',
+    walkthroughTitle:'تجربة بدقيقة',
+    walkthroughFirst:'اختَر مكتب السفر التجريبي، واضغط «إعادة المثال». غيّر عدد المسافرين من ٤ إلى ٦، واضغط «حفظ».',
+    walkthroughSecond:'انتقل إلى مكتب العمرة التجريبي واضغط «إعادة المثال» فيه. تأكّد أن عدده ٣، ثم ارجع لمكتب السفر لترى أن عدده بقي ٦.',
+    walkthroughThird:'نزّل سجل المكتب المفتوح إذا حابب تراجعه. الملف فيه مثال هالمكتب فقط.',
+    headcount:'عدد المسافرين المسجّلين', save:'حفظ', reset:'إعادة المثال', export:'تنزيل سجل المكتب',
+    ok:'تم الحفظ في سجل المكتب التجريبي.', resetOk:'تمت إعادة المثال.', error:'تعذّرت العملية. لم يتم تأكيد الحفظ.',
+    summary:m=>'DEMO-001 · المسافرون المسجّلون — متأخر: '+m.overdue+'، موعد العودة اليوم: '+m.today
+  },
+  en: {
+    title:'Two fictional office dashboards', notice:'Fictional data stored in this browser only. Not sign-in or customer isolation. Do not enter real data.',
+    walkthroughTitle:'One-minute walkthrough',
+    walkthroughFirst:'Select the fictional travel office and choose Reset example. Change the traveler count from 4 to 6 and choose Save.',
+    walkthroughSecond:'Switch to the fictional Umrah office and reset its example. Check that its count is 3, then return to the travel office to see that its count is still 6.',
+    walkthroughThird:'Download the record for the open office if you want to review it. The file contains only that office’s example.',
+    headcount:'Booked travelers', save:'Save', reset:'Reset example', export:'Download office record',
+    ok:'Saved in the fictional office register.', resetOk:'Example restored.', error:'Operation failed. Save was not confirmed.',
+    summary:m=>'DEMO-001 · Booked travelers — overdue: '+m.overdue+', due today: '+m.today
+  }
+};
+const el = id => document.getElementById(id);
+let id = 'travel';
+let lang = 'ar';
+function getDemo() { return createDemo(window.localStorage); }
+function setStatus(key) { el('status').textContent = key ? labels[lang][key] : ''; }
+function render() {
+  const t = labels[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const [target,key] of Object.entries({
+    'page-title':'title', notice:'notice', 'headcount-label':'headcount', save:'save', reset:'reset', export:'export',
+    'walkthrough-title':'walkthroughTitle', 'walkthrough-first':'walkthroughFirst',
+    'walkthrough-second':'walkthroughSecond', 'walkthrough-third':'walkthroughThird'
+  })) el(target).textContent=t[key];
+  el('language').textContent=lang==='ar'?'English':'العربية';
+  for (const office of Object.keys(offices)) {
+    el(office).textContent=offices[office][lang];
+    el(office).setAttribute('aria-pressed',String(id===office));
+  }
+  el('office-title').textContent=offices[id][lang];
+  el('summary').textContent='';
+  el('headcount').value='';
+  el('reset').disabled=false;
+  try {
+    const demo=getDemo();
+    el('summary').textContent=t.summary(demo.summary(id));
+    el('headcount').value=demo.booking(id).headcount;
+    el('headcount').disabled=el('save').disabled=el('export').disabled=false;
+  } catch {
+    el('headcount').disabled=el('save').disabled=el('export').disabled=true;
+    setStatus('error');
+  }
+}
+for (const office of Object.keys(offices)) el(office).onclick=()=>{id=office;setStatus();render();};
+el('language').onclick=()=>{lang=lang==='ar'?'en':'ar';setStatus();render();};
+el('edit').onsubmit=e=>{
+  e.preventDefault();
+  if (el('save').disabled) return;
+  try {getDemo().update(id,el('headcount').valueAsNumber);setStatus('ok');render();}
+  catch {setStatus('error');}
+};
+el('reset').onclick=()=>{
+  try {getDemo().reset(id);setStatus('resetOk');render();}
+  catch {setStatus('error');}
+};
+el('export').onclick=()=>{
+  try {
+    const body=JSON.stringify(getDemo().exportOffice(id),null,2);
+    const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
+    const a=document.createElement('a');a.setAttribute('href',url);a.download='soft-fictional-'+id+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  } catch {setStatus('error');}
+};
+render();
+</script>
+</body>
+</html>
