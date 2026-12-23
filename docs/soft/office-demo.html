@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zarzour Soft | Fictional office demo</title>
@@ -35,9 +36,9 @@ button{color:#102c3f;background:#edf5f2;cursor:pointer}button[aria-pressed=true]
 <p id="summary"></p>
 <form id="edit">
 <label for="headcount" id="headcount-label"></label>
-<input id="headcount" type="number" min="1" max="99" required>
-<button type="submit" id="save"></button><button type="button" id="reset"></button>
-<button type="button" id="export"></button>
+<input id="headcount" type="number" min="1" max="99" required disabled>
+<button type="submit" id="save" disabled></button><button type="button" id="reset" disabled></button>
+<button type="button" id="export" disabled></button>
 </form>
 <p id="status" role="status"></p>
 </main>
@@ -58,6 +59,7 @@ function createDemo(storage) {
   function booking(id) {
     const {headcount: initial, due} = office(id);
     const raw = storage.getItem(key(id));
+    if (raw !== null && !/^[1-9][0-9]?$/.test(raw)) throw new Error("Invalid local demo data");
     const headcount = raw === null ? initial : Number(raw);
     if (!Number.isInteger(headcount) || headcount < 1 || headcount > 99)
       throw new Error('Invalid local demo data');
@@ -125,13 +127,14 @@ function render() {
   el('office-title').textContent=offices[id][lang];
   el('summary').textContent='';
   el('headcount').value='';
+  el('reset').disabled=false;
   try {
     const demo=getDemo();
     el('summary').textContent=t.summary(demo.summary(id));
     el('headcount').value=demo.booking(id).headcount;
-    el('save').disabled=el('export').disabled=false;
+    el('headcount').disabled=el('save').disabled=el('export').disabled=false;
   } catch {
-    el('save').disabled=el('export').disabled=true;
+    el('headcount').disabled=el('save').disabled=el('export').disabled=true;
     setStatus('error');
   }
 }
@@ -139,6 +142,7 @@ for (const office of Object.keys(offices)) el(office).onclick=()=>{id=office;set
 el('language').onclick=()=>{lang=lang==='ar'?'en':'ar';setStatus();render();};
 el('edit').onsubmit=e=>{
   e.preventDefault();
+  if (el('save').disabled) return;
   try {getDemo().update(id,el('headcount').valueAsNumber);setStatus('ok');render();}
   catch {setStatus('error');}
 };

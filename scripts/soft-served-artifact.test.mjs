@@ -126,5 +126,16 @@ test('office demo keeps same-reference edits, exports, and resets separate', asy
   assert.equal(demo.exportOffice('umrah').bookings.length, 1);
   demo.reset('umrah');
   assert.equal(demo.summary('umrah').today, 3);
+  const officeKey='zarzour-soft-fictional-office-v1:umrah';
+  for (const bad of ['',' 4','04','4.0','4e0','0x4','100','0']) {
+    values.set(officeKey,bad);
+    assert.throws(()=>demo.booking('umrah'), /Invalid local demo data/);
+    assert.throws(()=>demo.exportOffice('umrah'), /Invalid local demo data/);
+    assert.equal(demo.booking('travel').headcount,4);
+  }
+  demo.reset('umrah');
+  assert.equal(demo.booking('umrah').headcount,3);
+  assert.match(html,/form-action 'none'/);
+  for(const id of ['headcount','save','reset','export']) assert.match(html,new RegExp('id="'+id+'"[^>]*disabled'));
   assert.deepEqual(Object.fromEntries(values), untouched);
 });
