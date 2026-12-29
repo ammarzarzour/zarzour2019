@@ -139,3 +139,62 @@ test('office demo keeps same-reference edits, exports, and resets separate', asy
   for(const id of ['headcount','save','reset','export']) assert.match(html,new RegExp('id="'+id+'"[^>]*disabled'));
   assert.deepEqual(Object.fromEntries(values), untouched);
 });
+
+test('office language toggle preserves only the current unsaved draft', async () => {
+  const {runInNewContext} = await import('node:vm');
+  const html = await (await fetch(origin + '/office-demo.html')).text();
+  const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  const nodes = new Map();
+  const el = id => {
+    if (!nodes.has(id)) nodes.set(id,{
+      value:'', disabled:['headcount','save','reset','export'].includes(id),
+      textContent:'', setAttribute(){},
+      get valueAsNumber(){return this.value==='' ? NaN : Number(this.value)}
+    });
+    return nodes.get(id);
+  };
+  const values = new Map();
+  let unavailable = false;
+  const storage = {
+    getItem:key=>{if(unavailable)throw Error('unavailable');return values.get(key)??null;},
+    setItem:(key,value)=>values.set(key,value), removeItem:key=>values.delete(key)
+  };
+  const document = {getElementById:el,documentElement:{}};
+  runInNewContext(script,{document,window:{localStorage:storage}});
+  const input=el('headcount'), save=()=>el('edit').onsubmit({preventDefault(){}});
+  assert.equal(String(input.value),'4');
+  input.value='6';
+  el('language').onclick();
+  assert.equal(document.documentElement.lang,'en');
+  assert.equal(String(input.value),'6');
+  assert.match(el('summary').textContent,/overdue: 4/);
+  assert.equal(values.size,0);
+  el('language').onclick();
+  assert.equal(String(input.value),'6');
+  save();
+  assert.equal(values.get('zarzour-soft-fictional-office-v1:travel'),'6');
+  assert.equal(String(input.value),'6');
+  el('umrah').onclick();
+  assert.equal(String(input.value),'3');
+  input.value='';
+  el('language').onclick();
+  assert.equal(input.value,'');
+  save();
+  assert.equal(values.has('zarzour-soft-fictional-office-v1:umrah'),false);
+  input.value='100';
+  el('language').onclick();
+  assert.equal(String(input.value),'100');
+  save();
+  assert.equal(values.has('zarzour-soft-fictional-office-v1:umrah'),false);
+  el('travel').onclick();
+  assert.equal(String(input.value),'6');
+  input.value='8';
+  unavailable=true;
+  el('language').onclick();
+  assert.equal(input.disabled,true);
+  assert.equal(el('save').disabled,true);
+  assert.equal(el('export').disabled,true);
+  assert.equal(input.value,'');
+  assert.equal(values.get('zarzour-soft-fictional-office-v1:travel'),'6');
+});

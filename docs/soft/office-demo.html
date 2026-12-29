@@ -110,7 +110,8 @@ let id = 'travel';
 let lang = 'ar';
 function getDemo() { return createDemo(window.localStorage); }
 function setStatus(key) { el('status').textContent = key ? labels[lang][key] : ''; }
-function render() {
+function render({preserveDraft = false} = {}) {
+  const draft = preserveDraft && !el('headcount').disabled ? el('headcount').value : null;
   const t = labels[lang];
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -131,7 +132,7 @@ function render() {
   try {
     const demo=getDemo();
     el('summary').textContent=t.summary(demo.summary(id));
-    el('headcount').value=demo.booking(id).headcount;
+    el('headcount').value=draft ?? demo.booking(id).headcount;
     el('headcount').disabled=el('save').disabled=el('export').disabled=false;
   } catch {
     el('headcount').disabled=el('save').disabled=el('export').disabled=true;
@@ -139,7 +140,7 @@ function render() {
   }
 }
 for (const office of Object.keys(offices)) el(office).onclick=()=>{id=office;setStatus();render();};
-el('language').onclick=()=>{lang=lang==='ar'?'en':'ar';setStatus();render();};
+el('language').onclick=()=>{lang=lang==='ar'?'en':'ar';setStatus();render({preserveDraft:true});};
 el('edit').onsubmit=e=>{
   e.preventDefault();
   if (el('save').disabled) return;
