@@ -273,3 +273,27 @@ test('rejects invalid v2 history and unknown storage version instead of replacin
   assert.deepEqual(saveSampleReturnFollowup(f,today,raw,'b1','response_received'),{ok:false,reason:'invalid_storage'});
  }
 });
+
+// A restored campaign register can contain two IDs for the same displayed
+// reference, even though the campaign editor rejects such a duplicate.
+// Do not report two ambiguous campaigns or attribute their returns separately.
+test('duplicate campaign references fail reconciliation regardless of case and spacing', () => {
+  const f = fixture();
+  f.campaigns.push({...f.campaigns[0],id:'c2',reference:' demo-c '});
+  f.links[1].campaignId = 'c2';
+  const before = JSON.stringify(f);
+  assert.deepEqual(campaignReturnSummary(f,today),{ok:false,reason:'invalid_register'});
+  assert.deepEqual(campaignReturnWorklist(f,today),{ok:false,reason:'invalid_register'});
+  assert.deepEqual(sampleReturnFollowups(f,today,null),{ok:false,reason:'invalid_register'});
+  assert.equal(JSON.stringify(f),before);
+});
+test('different campaign references remain separate', () => {
+  const f = fixture();
+  f.campaigns.push({...f.campaigns[0],id:'c2',reference:'DEMO-C2'});
+  f.links[1].campaignId = 'c2';
+  const result = campaignReturnSummary(f,today);
+  assert.equal(result.ok,true);
+  assert.deepEqual(result.rows.map(r=>[r.campaignId,r.bookings,r.travelers,r.overdue]),[
+    ['c1',1,3,1],['c2',1,2,0]
+  ]);
+});

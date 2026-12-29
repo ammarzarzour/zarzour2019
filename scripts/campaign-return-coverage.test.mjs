@@ -37,3 +37,8 @@ test("empty and invalid input retain different states", () => {
   assert.deepEqual(campaignReturnCoverageGaps(records,"bad"),{ok:false,reason:"invalid_input"});
   assert.deepEqual(campaignReturnCoverageGaps({...records,links:[{bookingId:"CANCEL",campaignId:"c"}]},date),{ok:false,reason:"cancelled_link"});
 });
+
+test('coverage rejects ambiguous campaign references before displaying a review list', () => {
+  const input = {...records,campaigns:[...records.campaigns,{...records.campaigns[0],id:'c2',reference:' campaign-c '}]};
+  assert.deepEqual(campaignReturnCoverageGaps(input,date),{ok:false,reason:'invalid_register'});
+});

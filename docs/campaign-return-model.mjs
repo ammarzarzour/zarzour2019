@@ -10,6 +10,11 @@ export function campaignReturnSummary(input, today) {
   if (![campaigns, bookings, links, returns].every(Array.isArray) || !validIsoDate(today)) return fail('invalid_input');
   const cs = safeCampaigns(campaigns), bs = safeBookings(bookings);
   if (cs.length !== campaigns.length || bs.length !== bookings.length) return fail('invalid_register');
+  // The campaign editor compares references case-insensitively. Restored
+  // registers may bypass that editor, so reject ambiguous campaign references
+  // before calculating totals or labeling the operator's worklist.
+  if (new Set(cs.map(c => c.reference.trim().toUpperCase())).size !== cs.length)
+    return fail('invalid_register');
   const cm = new Map(cs.map(c => [c.id,c])), bm = new Map(bs.map(b => [b.id,b]));
   const linked = new Map(), tracked = new Map();
   for (const link of links) {
