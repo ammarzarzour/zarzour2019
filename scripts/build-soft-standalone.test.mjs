@@ -15,10 +15,10 @@ async function fixture(run) {
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
-test('standalone package contains only the seven audited Soft assets', async () => {
+test('standalone package contains only the eight audited Soft assets', async () => {
   await fixture(async ({ source, destination }) => {
     await writeFile(path.join(source, 'travel-private.json'), 'not part of Soft');
-    assert.equal(await buildSoftStandalone(source, destination), 7);
+    assert.equal(await buildSoftStandalone(source, destination), 8);
     assert.deepEqual((await readdir(destination)).sort(), [...softFiles].sort());
     assert.match(await readFile(path.join(destination, 'index.html'), 'utf8'), /brief.html/);
   });

@@ -20,3 +20,5 @@ form.addEventListener("submit",event=>{event.preventDefault();build();});
 document.getElementById("download").addEventListener("click",()=>{if(!build())return;const blob=new Blob(["\ufeff"+summary.textContent],{type:"text/plain;charset=utf-8"}),link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=lang==="ar"?"نطاق-المشروع.txt":"project-scope.txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),0);});
 document.getElementById("clear").addEventListener("click",()=>{form.reset();result.hidden=true;error.hidden=true;try{localStorage.removeItem(draftKey)}catch{}});
 restore();applyLanguage();
+document.getElementById("brief-unavailable").hidden=true;
+document.getElementById("brief-controls").disabled=false;

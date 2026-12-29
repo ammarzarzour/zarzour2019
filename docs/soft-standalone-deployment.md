@@ -21,9 +21,9 @@ node --test scripts/soft-served-artifact.test.mjs
 
 The new `soft-served-artifact.test.mjs` check serves the **already built** bundle through a loopback-only HTTP server and confirms every approved page and module loads from its own root and subpath, while Travel pages and API paths are absent. It proves release portability under a local test server, **not** that an independent public hostname or hosting account has been provisioned.
 
-The deployable directory is `dist/zarzour-soft/`. It must contain **exactly** these seven top-level files: `index.html`, `brief.html`, `brief.mjs`, `brief-model.mjs`, `projects.html`, `projects.mjs`, `projects-model.mjs`. Do not deploy the parent travel site or its scripts as part of this package.
+The deployable directory is `dist/zarzour-soft/`. It must contain **exactly** these eight top-level files: `index.html`, `brief.html`, `brief.mjs`, `brief-model.mjs`, `projects.html`, `projects.mjs`, `projects-model.mjs`, `office-demo.html`. The two-office dashboard is a fictional local preview, not production access control. Do not deploy the parent travel site or its scripts as part of this package.
 
-The dedicated [Zarzour Soft workflow](../../.github/workflows/soft-standalone.yml) runs the same syntax checks and three test suites shown above, builds the package, verifies the seven files against the checked-in source, and uploads the `zarzour-soft-standalone` artifact. A workflow definition is **not** evidence of a successful run; check the actual run conclusion and artifact before deploying.
+The dedicated [Zarzour Soft workflow](../../.github/workflows/soft-standalone.yml) runs the same syntax checks and three test suites shown above, builds the package, verifies the eight files against the checked-in source, and uploads the `zarzour-soft-standalone` artifact. A workflow definition is **not** evidence of a successful run; check the actual run conclusion and artifact before deploying.
 
 ## Deploy independently
 

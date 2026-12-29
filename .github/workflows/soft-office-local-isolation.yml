@@ -1,0 +1,38 @@
+name: Zarzour Soft local office isolation
+on:
+  pull_request:
+    paths:
+      - 'sandbox/soft-office-isolation/**'
+      - 'scripts/test-soft-office-postgrest.sh'
+      - 'scripts/soft-office-postgrest.test.mjs'
+      - '.github/workflows/soft-office-local-isolation.yml'
+permissions:
+  contents: read
+jobs:
+  local-office-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install local database tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -x /usr/lib/postgresql/16/bin/initdb ]]; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends postgresql-16
+          fi
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo postgrest.tar.xz 'https://github.com/PostgREST/postgrest/releases/download/v16.8/postgrest-v16.8-linux-static-x86-64.tar.xz'
+          echo 'b71a3d14938c9539d04080d14ecfb21bf2ee010feb8f20261abd38eabcaf2fac  postgrest.tar.xz' | sha256sum -c -
+          mkdir -p postgrest-bin
+          tar -xJf postgrest.tar.xz -C postgrest-bin
+          echo "$RUNNER_TEMP/postgrest-bin" >> "$GITHUB_PATH"
+      - name: Verify fictional office access over local PostgREST
+        run: bash scripts/test-soft-office-postgrest.sh

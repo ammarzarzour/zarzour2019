@@ -74,8 +74,8 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/build-soft-standalone.mjs
-          test "$(find dist/zarzour-soft -type f | wc -l)" -eq 7
-          for file in index.html brief.html brief.mjs brief-model.mjs projects.html projects.mjs projects-model.mjs; do
+          test "$(find dist/zarzour-soft -type f | wc -l)" -eq 8
+          for file in index.html brief.html brief.mjs brief-model.mjs projects.html projects.mjs projects-model.mjs office-demo.html; do
             cmp "docs/soft/$file" "dist/zarzour-soft/$file"
           done
       - name: Test Zarzour Soft standalone HTTP release

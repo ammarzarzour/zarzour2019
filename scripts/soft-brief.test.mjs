@@ -72,3 +72,23 @@ test("restoring drafts ignores malformed fields and non-array modules",async()=>
   assert.equal(boxes[0].checked,Array.isArray(modules));assert.equal(boxes[1].checked,false);
  }
 });
+
+test("the local brief blocks native form submission and enables input only after startup", async () => {
+  const html = await readFile(new URL("../docs/soft/brief.html", import.meta.url), "utf8");
+  const source = await readFile(new URL("../docs/soft/brief.mjs", import.meta.url), "utf8");
+  const policy = html.indexOf('<meta http-equiv="Content-Security-Policy" content="form-action \'none\'">');
+  const controls = html.indexOf('<fieldset id="brief-controls" disabled');
+  assert.ok(policy > 0 && policy < html.indexOf('<form id="brief-form"'));
+  assert.ok(controls > html.indexOf('<form id="brief-form"') && controls < html.indexOf('<input id="name"'));
+  assert.match(html, /id="brief-unavailable" data-ar="[^"]+" data-en="[^"]+"/);
+  const startup = source.slice(source.lastIndexOf("restore();applyLanguage();"));
+  assert.match(startup, /restore\(\);applyLanguage\(\);/);
+  for (const fail of [true, false]) {
+    const fieldset = { disabled:true }, notice = { hidden:false };
+    const vmContext = {restore(){},applyLanguage(){if(fail)throw Error("startup failed")},document:{getElementById(id){return id==="brief-controls"?fieldset:notice}}};
+    if (fail) assert.throws(() => vm.runInNewContext(startup,vmContext), /startup failed/);
+    else vm.runInNewContext(startup,vmContext);
+    assert.equal(fieldset.disabled,fail);
+    assert.equal(notice.hidden,!fail);
+  }
+});
